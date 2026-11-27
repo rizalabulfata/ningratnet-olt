@@ -26,6 +26,7 @@
         upsert as actionsUpsert,
     } from '@/routes/command-profiles/actions';
     import { testParser as profilesTestParser } from '@/routes/command-profiles';
+    import { rollback as versionsRollback } from '@/routes/command-profiles/versions';
     import ProfileForm from './Form.svelte';
     import type { ProfileFormModel } from './Form.svelte';
 
@@ -40,17 +41,46 @@
         cache_ttl: number;
     };
 
+    type VersionEntry = {
+        id: number;
+        version: number;
+        snapshot: Record<string, unknown>;
+        author: string | null;
+        created_at: string | null;
+    };
+
     let {
         profile,
         parents,
         actions,
         parserTypes,
+        versions = [],
     }: {
         profile: ProfileFormModel;
         parents: Array<{ id: number; name: string; vendor: string | null }>;
         actions: ActionEntry[];
         parserTypes: string[];
+        versions?: VersionEntry[];
     } = $props();
+
+    let expandedVersionId = $state<number | null>(null);
+
+    function rollbackTo(versionId: number) {
+        router.post(
+            toUrl(
+                versionsRollback({
+                    commandProfile: profile.id,
+                    version: versionId,
+                }),
+            ),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => notify.success('Profile rolled back.'),
+                onError: () => notify.error('Failed to rollback profile.'),
+            },
+        );
+    }
 
     let editingKey = $state<string | null>(null);
     let commandsText = $state('');
@@ -443,6 +473,61 @@
                         </div>
                     </div>
                 {/if}
+            {/if}
+        </div>
+    </section>
+
+    <section class="max-w-3xl space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold">Version History</h2>
+            <p class="text-xs text-muted-foreground">
+                Every save creates an immutable snapshot. Roll back to restore any prior version.
+            </p>
+        </div>
+
+        <div class="divide-y divide-border rounded-xl border border-border bg-card">
+            {#if versions.length === 0}
+                <p class="p-4 text-sm text-muted-foreground">No versions recorded yet.</p>
+            {:else}
+                {#each versions as v (v.id)}
+                    <div class="p-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <span class="font-medium text-sm">Version {v.version}</span>
+                                <span class="ml-2 text-xs text-muted-foreground">
+                                    {v.author ? `by ${v.author}` : ''}
+                                    {v.created_at
+                                        ? ` • ${new Date(v.created_at).toLocaleString()}`
+                                        : ''}
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onclick={() =>
+                                        (expandedVersionId =
+                                            expandedVersionId === v.id ? null : v.id)}
+                                >
+                                    {expandedVersionId === v.id ? 'Hide' : 'Snapshot'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onclick={() => rollbackTo(v.id)}
+                                >
+                                    Rollback
+                                </Button>
+                            </div>
+                        </div>
+
+                        {#if expandedVersionId === v.id}
+                            <pre class="mt-3 max-h-60 overflow-auto rounded bg-muted p-2.5 text-xs">{JSON.stringify(v.snapshot, null, 2)}</pre>
+                        {/if}
+                    </div>
+                {/each}
             {/if}
         </div>
     </section>

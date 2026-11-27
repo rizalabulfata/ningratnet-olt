@@ -5,12 +5,16 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileActionRequest;
 use App\Models\CommandProfile;
 use App\Models\ProfileAction;
+use App\Services\ProfileVersioningService;
 use Illuminate\Http\RedirectResponse;
 
 class ProfileActionController extends Controller
 {
-    public function upsert(ProfileActionRequest $request, CommandProfile $commandProfile): RedirectResponse
-    {
+    public function upsert(
+        ProfileActionRequest $request,
+        CommandProfile $commandProfile,
+        ProfileVersioningService $versioning,
+    ): RedirectResponse {
         if ($commandProfile->is_system) {
             abort(403, 'System profiles cannot be modified.');
         }
@@ -30,16 +34,22 @@ class ProfileActionController extends Controller
             ],
         );
 
+        $versioning->snapshot($commandProfile, $request->user());
+
         return back()->with('success', "Action '{$validated['action_key']}' saved.");
     }
 
-    public function revert(CommandProfile $commandProfile, string $actionKey): RedirectResponse
-    {
+    public function revert(
+        CommandProfile $commandProfile,
+        string $actionKey,
+        ProfileVersioningService $versioning,
+    ): RedirectResponse {
         if ($commandProfile->is_system) {
             abort(403, 'System profiles cannot be modified.');
         }
 
         $commandProfile->actions()->where('action_key', $actionKey)->delete();
+        $versioning->snapshot($commandProfile, request()->user());
 
         return back()->with('success', "Action '{$actionKey}' reverted to inherited.");
     }

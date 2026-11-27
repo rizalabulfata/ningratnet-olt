@@ -117,6 +117,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:profiles.viewAny')
         ->name('command-profiles.test-parser');
 
+    Route::post('command-profiles/{commandProfile}/versions/{version}/rollback', [CommandProfileController::class, 'rollback'])
+        ->middleware('can:profiles.update')
+        ->name('command-profiles.versions.rollback');
+
     Route::inertia('telegram-users', 'telegram-users/Index')
         ->middleware('can:telegram-users.viewAny')
         ->name('telegram-users.index');

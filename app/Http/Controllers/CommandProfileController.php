@@ -8,6 +8,8 @@ use App\Domain\Olt\Profiles\ProfileResolver;
 use App\Http\Requests\CommandProfileRequest;
 use App\Models\CommandProfile;
 use App\Models\ProfileAction;
+use App\Models\ProfileVersion;
+use App\Services\ProfileVersioningService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,9 +61,10 @@ class CommandProfileController extends Controller
         ]);
     }
 
-    public function store(CommandProfileRequest $request): RedirectResponse
+    public function store(CommandProfileRequest $request, ProfileVersioningService $versioning): RedirectResponse
     {
         $profile = CommandProfile::query()->create($request->validated());
+        $versioning->snapshot($profile, $request->user());
 
         return redirect()
             ->route('command-profiles.edit', $profile)
@@ -102,6 +105,19 @@ class CommandProfileController extends Controller
             ];
         }
 
+        $versions = $commandProfile->versions()
+            ->with('author:id,name')
+            ->orderByDesc('version')
+            ->limit(20)
+            ->get()
+            ->map(static fn (ProfileVersion $v): array => [
+                'id' => $v->id,
+                'version' => $v->version,
+                'snapshot' => $v->snapshot,
+                'author' => $v->author?->name,
+                'created_at' => $v->created_at?->toIso8601String(),
+            ]);
+
         return Inertia::render('profiles/Edit', [
             'profile' => [
                 'id' => $commandProfile->id,
@@ -116,18 +132,39 @@ class CommandProfileController extends Controller
             'parents' => $parents,
             'actions' => $actions,
             'parserTypes' => $parserFactory->supportedTypes(),
+            'versions' => $versions,
         ]);
     }
 
-    public function update(CommandProfileRequest $request, CommandProfile $commandProfile): RedirectResponse
+    public function update(CommandProfileRequest $request, CommandProfile $commandProfile, ProfileVersioningService $versioning): RedirectResponse
     {
         if ($commandProfile->is_system) {
             abort(403, 'System profiles are locked and cannot be modified.');
         }
 
         $commandProfile->update($request->validated());
+        $versioning->snapshot($commandProfile, $request->user());
 
         return back()->with('success', "Profile '{$commandProfile->name}' updated.");
+    }
+
+    public function rollback(
+        Request $request,
+        CommandProfile $commandProfile,
+        ProfileVersion $version,
+        ProfileVersioningService $versioning,
+    ): RedirectResponse {
+        if ($commandProfile->is_system) {
+            abort(403, 'System profiles are locked and cannot be modified.');
+        }
+
+        if ($version->command_profile_id !== $commandProfile->id) {
+            abort(404);
+        }
+
+        $versioning->rollback($commandProfile, $version, $request->user());
+
+        return back()->with('success', "Rolled back to version {$version->version}.");
     }
 
     public function clone(CommandProfile $commandProfile): RedirectResponse
