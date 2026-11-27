@@ -1,0 +1,178 @@
+<script lang="ts" generics="T extends Record<string, unknown>">
+    import ArrowDown from '@lucide/svelte/icons/arrow-down';
+    import ArrowUp from '@lucide/svelte/icons/arrow-up';
+    import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+    import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+    import ChevronRight from '@lucide/svelte/icons/chevron-right';
+    import Search from '@lucide/svelte/icons/search';
+    import X from '@lucide/svelte/icons/x';
+    import type { Snippet } from 'svelte';
+    import EmptyState from '@/components/EmptyState.svelte';
+    import TableSkeleton from '@/components/TableSkeleton.svelte';
+    import { Button } from '@/components/ui/button';
+    import { Input } from '@/components/ui/input';
+    import type { ColumnDef, PaginatedMeta, SortDirection } from '@/lib/table';
+    import { toggleSortDirection } from '@/lib/table';
+
+    let {
+        items,
+        columns,
+        meta,
+        search = $bindable(''),
+        sort,
+        direction = 'asc',
+        loading = false,
+        searchPlaceholder = 'Search…',
+        emptyTitle = 'No records found',
+        emptyDescription = 'Try adjusting your search or filters.',
+        rowKey = 'id',
+        onQueryChange,
+        onResetFilters,
+        hasFilters = false,
+        filters,
+        row,
+    }: {
+        items: T[];
+        columns: ColumnDef[];
+        meta?: PaginatedMeta;
+        search?: string;
+        sort?: string;
+        direction?: SortDirection;
+        loading?: boolean;
+        searchPlaceholder?: string;
+        emptyTitle?: string;
+        emptyDescription?: string;
+        rowKey?: string;
+        onQueryChange: (next: {
+            search?: string;
+            sort?: string;
+            direction?: SortDirection;
+            page?: number;
+        }) => void;
+        onResetFilters?: () => void;
+        hasFilters?: boolean;
+        filters?: Snippet;
+        row: Snippet<[T]>;
+    } = $props();
+
+    let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+    function handleSearchInput(value: string) {
+        search = value;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            onQueryChange({ search: value, sort, direction, page: 1 });
+        }, 250);
+    }
+
+    function handleSort(columnKey: string) {
+        const next = toggleSortDirection(sort, direction, columnKey);
+        onQueryChange({ search, sort: next.sort, direction: next.direction, page: 1 });
+    }
+
+    function handlePage(page: number) {
+        onQueryChange({ search, sort, direction, page });
+    }
+</script>
+
+<div class="flex flex-col gap-4">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="relative w-full sm:max-w-xs">
+            <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+                type="search"
+                value={search}
+                oninput={(e) => handleSearchInput((e.currentTarget as HTMLInputElement).value)}
+                placeholder={searchPlaceholder}
+                class="pl-9"
+                aria-label={searchPlaceholder}
+            />
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            {#if filters}
+                {@render filters()}
+            {/if}
+            {#if hasFilters && onResetFilters}
+                <Button type="button" variant="ghost" size="sm" onclick={onResetFilters}>
+                    <X class="mr-1 size-4" />
+                    Reset
+                </Button>
+            {/if}
+        </div>
+    </div>
+
+    {#if loading}
+        <TableSkeleton rows={5} columns={columns.length} />
+    {:else if items.length === 0}
+        <EmptyState title={emptyTitle} description={emptyDescription} />
+    {:else}
+        <div class="overflow-x-auto rounded-xl border border-border bg-card">
+            <table class="w-full border-collapse text-left text-sm">
+                <thead class="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+                    <tr>
+                        {#each columns as col (col.key)}
+                            <th scope="col" class={`px-4 py-3 ${col.class ?? ''}`}>
+                                {#if col.sortable}
+                                    <button
+                                        type="button"
+                                        class="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        onclick={() => handleSort(col.key)}
+                                    >
+                                        {col.label}
+                                        {#if sort === col.key && direction === 'asc'}
+                                            <ArrowUp class="size-3.5" />
+                                        {:else if sort === col.key && direction === 'desc'}
+                                            <ArrowDown class="size-3.5" />
+                                        {:else}
+                                            <ArrowUpDown class="size-3.5 opacity-50" />
+                                        {/if}
+                                    </button>
+                                {:else}
+                                    {col.label}
+                                {/if}
+                            </th>
+                        {/each}
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                    {#each items as item, idx (item[rowKey] ?? idx)}
+                        <tr class="transition-colors hover:bg-muted/30">
+                            {@render row(item)}
+                        </tr>
+                    {/each}
+                </tbody>
+            </table>
+        </div>
+
+        {#if meta && meta.last_page > 1}
+            <div class="flex items-center justify-between text-sm text-muted-foreground">
+                <span>
+                    Page {meta.current_page} of {meta.last_page} ({meta.total} total)
+                </span>
+                <div class="flex items-center gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={meta.current_page <= 1}
+                        onclick={() => handlePage(meta.current_page - 1)}
+                    >
+                        <ChevronLeft class="mr-1 size-4" />
+                        Previous
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={meta.current_page >= meta.last_page}
+                        onclick={() => handlePage(meta.current_page + 1)}
+                    >
+                        Next
+                        <ChevronRight class="ml-1 size-4" />
+                    </Button>
+                </div>
+            </div>
+        {/if}
+    {/if}
+</div>
