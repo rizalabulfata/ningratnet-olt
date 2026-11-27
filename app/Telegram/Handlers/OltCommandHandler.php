@@ -75,6 +75,41 @@ class OltCommandHandler
         );
     }
 
+    public function ports(Nutgram $bot, ?string $name = null): void
+    {
+        $this->dispatchSimpleDeviceCommand($bot, $name, ActionKey::PortList, 'Usage: /ports <switch-name>');
+    }
+
+    public function alarms(Nutgram $bot, ?string $name = null): void
+    {
+        $this->dispatchSimpleDeviceCommand($bot, $name, ActionKey::DeviceAlarms, 'Usage: /alarms <olt-name>');
+    }
+
+    private function dispatchSimpleDeviceCommand(Nutgram $bot, ?string $name, ActionKey $action, string $usage): void
+    {
+        $user = $this->user($bot);
+
+        if ($user === null) {
+            return;
+        }
+
+        if ($name === null || trim($name) === '') {
+            $bot->sendMessage($usage);
+
+            return;
+        }
+
+        $device = $this->devices->findByName($user, $name);
+
+        if ($device === null) {
+            $bot->sendMessage('❌ Device not found or not in your access scope.');
+
+            return;
+        }
+
+        $this->dispatcher->dispatch($bot, $user, $device, $action);
+    }
+
     public function handleCallback(Nutgram $bot, int $deviceId, string $code, ?string $arg = null): void
     {
         $user = $this->user($bot);

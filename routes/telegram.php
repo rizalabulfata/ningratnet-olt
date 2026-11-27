@@ -22,6 +22,10 @@ $bot->onCommand('onustatus {args}', [OnuCommandHandler::class, 'onustatus']);
 $bot->onCommand('onustatus', [OnuCommandHandler::class, 'onustatus']);
 $bot->onCommand('optic {args}', [OnuCommandHandler::class, 'optic']);
 $bot->onCommand('optic', [OnuCommandHandler::class, 'optic']);
+$bot->onCommand('ports {name}', [OltCommandHandler::class, 'ports']);
+$bot->onCommand('ports', [OltCommandHandler::class, 'ports']);
+$bot->onCommand('alarms {name}', [OltCommandHandler::class, 'alarms']);
+$bot->onCommand('alarms', [OltCommandHandler::class, 'alarms']);
 
 $bot->onCallbackQueryData('m:main', [StartHelpOltsHandler::class, 'start']);
 $bot->onCallbackQueryData('m:help', [StartHelpOltsHandler::class, 'help']);
