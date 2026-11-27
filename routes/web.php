@@ -8,6 +8,7 @@ use App\Http\Controllers\DeviceImportController;
 use App\Http\Controllers\ParserTesterController;
 use App\Http\Controllers\ProfileActionController;
 use App\Http\Controllers\QuickSearchController;
+use App\Http\Controllers\TelegramUserController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
 use Illuminate\Support\Facades\Route;
@@ -121,9 +122,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:profiles.update')
         ->name('command-profiles.versions.rollback');
 
-    Route::inertia('telegram-users', 'telegram-users/Index')
+    Route::get('telegram-users', [TelegramUserController::class, 'index'])
         ->middleware('can:telegram-users.viewAny')
         ->name('telegram-users.index');
+
+    Route::post('telegram-users/{telegramUser}/moderate', [TelegramUserController::class, 'moderate'])
+        ->middleware('can:telegram-users.moderate')
+        ->name('telegram-users.moderate');
 
     Route::inertia('audit-logs', 'audit-logs/Index')
         ->middleware('can:logs.viewAny')
