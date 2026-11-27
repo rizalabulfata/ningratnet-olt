@@ -2,6 +2,7 @@
 
 use App\Telegram\Handlers\OltCommandHandler;
 use App\Telegram\Handlers\OnuCommandHandler;
+use App\Telegram\Handlers\OnuSearchHandler;
 use App\Telegram\Handlers\StartHelpOltsHandler;
 use App\Telegram\Middleware\AuthenticateTelegramUser;
 use App\Telegram\Middleware\RateLimitTelegramUser;
@@ -26,6 +27,8 @@ $bot->onCommand('ports {name}', [OltCommandHandler::class, 'ports']);
 $bot->onCommand('ports', [OltCommandHandler::class, 'ports']);
 $bot->onCommand('alarms {name}', [OltCommandHandler::class, 'alarms']);
 $bot->onCommand('alarms', [OltCommandHandler::class, 'alarms']);
+$bot->onCommand('onu {query}', [OnuSearchHandler::class, 'search']);
+$bot->onCommand('onu', [OnuSearchHandler::class, 'search']);
 
 $bot->onCallbackQueryData('m:main', [StartHelpOltsHandler::class, 'start']);
 $bot->onCallbackQueryData('m:help', [StartHelpOltsHandler::class, 'help']);
