@@ -6,4 +6,10 @@ return [
         'email' => env('SUPER_ADMIN_EMAIL', 'admin@ningrat-olt.local'),
         'password' => env('SUPER_ADMIN_PASSWORD', 'password'),
     ],
+
+    'circuit_breaker' => [
+        'failure_threshold' => (int) env('OLT_CB_FAILURE_THRESHOLD', 3),
+        'base_cooldown_seconds' => (int) env('OLT_CB_BASE_COOLDOWN', 30),
+        'max_cooldown_seconds' => (int) env('OLT_CB_MAX_COOLDOWN', 600),
+    ],
 ];
