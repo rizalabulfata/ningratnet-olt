@@ -1,7 +1,37 @@
+export type UserRole = 'super_admin' | 'operator' | 'viewer';
+
+export type AuthPermissions = {
+    devices: {
+        viewAny: boolean;
+        create: boolean;
+        update: boolean;
+        delete: boolean;
+    };
+    profiles: {
+        viewAny: boolean;
+        create: boolean;
+        update: boolean;
+        delete: boolean;
+    };
+    telegramUsers: {
+        viewAny: boolean;
+        moderate: boolean;
+    };
+    logs: {
+        viewAny: boolean;
+        export: boolean;
+    };
+    settings: {
+        viewAny: boolean;
+        update: boolean;
+    };
+};
+
 export type User = {
     id: number;
     name: string;
     email: string;
+    role: UserRole;
     avatar?: string;
     two_factor_enabled?: boolean;
     email_verified_at: string | null;
@@ -12,6 +42,7 @@ export type User = {
 
 export type Auth = {
     user: User;
+    can: AuthPermissions | null;
 };
 
 export type Passkey = {

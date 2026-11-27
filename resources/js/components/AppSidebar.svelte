@@ -1,8 +1,14 @@
 <script lang="ts">
-    import { Link } from '@inertiajs/svelte';
+    import { Link, page } from '@inertiajs/svelte';
     import BookOpen from '@lucide/svelte/icons/book-open';
+    import Bot from '@lucide/svelte/icons/bot';
     import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
     import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+    import Router from '@lucide/svelte/icons/router';
+    import ScrollText from '@lucide/svelte/icons/scroll-text';
+    import Settings from '@lucide/svelte/icons/settings';
+    import Terminal from '@lucide/svelte/icons/terminal';
+    import Users from '@lucide/svelte/icons/users';
     import type { Snippet } from 'svelte';
     import AppLogo from '@/components/AppLogo.svelte';
     import NavFooter from '@/components/NavFooter.svelte';
@@ -19,6 +25,12 @@
     } from '@/components/ui/sidebar';
     import { toUrl } from '@/lib/utils';
     import { dashboard } from '@/routes';
+    import { index as auditLogsIndex } from '@/routes/audit-logs';
+    import { index as botSettingsIndex } from '@/routes/bot-settings';
+    import { index as commandProfilesIndex } from '@/routes/command-profiles';
+    import { index as devicesIndex } from '@/routes/devices';
+    import { edit as profileEdit } from '@/routes/profile';
+    import { index as telegramUsersIndex } from '@/routes/telegram-users';
     import type { NavItem } from '@/types';
 
     let {
@@ -27,13 +39,65 @@
         children?: Snippet;
     } = $props();
 
-    const mainNavItems: NavItem[] = [
-        {
-            title: 'Dashboard',
-            href: dashboard(),
-            icon: LayoutGrid,
-        },
-    ];
+    const can = $derived(page.props.auth?.can);
+
+    const mainNavItems = $derived.by((): NavItem[] => {
+        const items: NavItem[] = [
+            {
+                title: 'Dashboard',
+                href: dashboard(),
+                icon: LayoutGrid,
+            },
+        ];
+
+        if (can?.devices.viewAny) {
+            items.push({
+                title: 'Devices',
+                href: devicesIndex(),
+                icon: Router,
+            });
+        }
+
+        if (can?.profiles.viewAny) {
+            items.push({
+                title: 'Command Profiles',
+                href: commandProfilesIndex(),
+                icon: Terminal,
+            });
+        }
+
+        if (can?.telegramUsers.viewAny) {
+            items.push({
+                title: 'Telegram Users',
+                href: telegramUsersIndex(),
+                icon: Users,
+            });
+        }
+
+        if (can?.logs.viewAny) {
+            items.push({
+                title: 'Audit Logs',
+                href: auditLogsIndex(),
+                icon: ScrollText,
+            });
+        }
+
+        if (can?.settings.viewAny) {
+            items.push({
+                title: 'Bot Settings',
+                href: botSettingsIndex(),
+                icon: Bot,
+            });
+        }
+
+        items.push({
+            title: 'Settings',
+            href: profileEdit(),
+            icon: Settings,
+        });
+
+        return items;
+    });
 
     const footerNavItems: NavItem[] = [
         {

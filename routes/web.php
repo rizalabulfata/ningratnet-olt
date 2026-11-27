@@ -6,6 +6,26 @@ Route::inertia('/', 'Welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+
+    Route::inertia('devices', 'devices/Index')
+        ->middleware('can:devices.viewAny')
+        ->name('devices.index');
+
+    Route::inertia('command-profiles', 'profiles/Index')
+        ->middleware('can:profiles.viewAny')
+        ->name('command-profiles.index');
+
+    Route::inertia('telegram-users', 'telegram-users/Index')
+        ->middleware('can:telegram-users.viewAny')
+        ->name('telegram-users.index');
+
+    Route::inertia('audit-logs', 'audit-logs/Index')
+        ->middleware('can:logs.viewAny')
+        ->name('audit-logs.index');
+
+    Route::inertia('bot-settings', 'bot-settings/Index')
+        ->middleware('can:settings.viewAny')
+        ->name('bot-settings.index');
 });
 
 require __DIR__.'/settings.php';
