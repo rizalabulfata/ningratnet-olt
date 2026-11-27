@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DeviceConnectionTestController;
+use App\Http\Controllers\QuickSearchController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +38,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('bot-settings', 'bot-settings/Index')
         ->middleware('can:settings.viewAny')
         ->name('bot-settings.index');
+
+    Route::get('quick-search', QuickSearchController::class)
+        ->middleware('can:devices.viewAny')
+        ->name('quick-search');
 });
 
 require __DIR__.'/settings.php';
