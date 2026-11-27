@@ -12,6 +12,7 @@ use App\Policies\CommandProfilePolicy;
 use App\Policies\DevicePolicy;
 use App\Policies\SettingPolicy;
 use App\Policies\TelegramUserPolicy;
+use App\Services\Telegram\BotTokenResolver;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,16 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->registerGates();
+        $this->configureTelegramToken();
+    }
+
+    protected function configureTelegramToken(): void
+    {
+        $token = app(BotTokenResolver::class)->resolveToken();
+
+        if ($token !== null) {
+            config(['nutgram.token' => $token]);
+        }
     }
 
     protected function registerGates(): void

@@ -1,9 +1,15 @@
 <?php
 
 use App\Http\Controllers\DeviceConnectionTestController;
+use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Middleware\VerifyTelegramWebhookSecret;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
+
+Route::post('telegram/webhook', TelegramWebhookController::class)
+    ->middleware(VerifyTelegramWebhookSecret::class)
+    ->name('telegram.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
