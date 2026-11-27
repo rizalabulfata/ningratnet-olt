@@ -129,9 +129,20 @@ class TelnetClient
             return '';
         }
 
-        $chunk = fread($this->socket, 8192);
+        set_error_handler(static fn (): bool => true);
+        try {
+            $chunk = fread($this->socket, 8192);
+        } finally {
+            restore_error_handler();
+        }
 
         if ($chunk === false) {
+            if (feof($this->socket)) {
+                $this->eofReached = true;
+
+                return '';
+            }
+
             throw new TelnetConnectionException('Failed to read from Telnet socket.');
         }
 

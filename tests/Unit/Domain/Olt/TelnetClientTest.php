@@ -18,9 +18,17 @@ test('TelnetClient connects, negotiates IAC, strips control bytes, and reads cle
         if (is_resource($conn)) {
             // Send IAC WILL ECHO (1), IAC DO NAWS (31), ANSI color, NUL, and clean text
             fwrite($conn, "\xFF\xFB\x01\xFF\xFD\x1F\x1B[32mWelcome\x1B[0m\x00!\r\nLogin: ");
-            $reply = fread($conn, 64);
+            $reply = '';
+            $deadline = microtime(true) + 1.0;
+            while (strlen($reply) < 6 && microtime(true) < $deadline) {
+                $chunk = fread($conn, 64);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $reply .= $chunk;
+            }
             // Expect client to respond IAC DONT ECHO (1) and IAC WONT NAWS (31)
-            if (str_contains((string) $reply, "\xFF\xFE\x01") && str_contains((string) $reply, "\xFF\xFC\x1F")) {
+            if (str_contains($reply, "\xFF\xFE\x01") && str_contains($reply, "\xFF\xFC\x1F")) {
                 fwrite($conn, 'OK');
             }
             usleep(100_000);
