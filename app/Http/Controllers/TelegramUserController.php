@@ -5,9 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\TelegramUserRole;
 use App\Enums\TelegramUserStatus;
 use App\Jobs\SendTelegramNotificationJob;
+use App\Models\Device;
+use App\Models\DeviceGroup;
 use App\Models\TelegramUser;
+use App\Services\Telegram\TelegramAccessGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -83,5 +87,55 @@ class TelegramUserController extends Controller
         }
 
         return back()->with('success', "User '{$telegramUser->name}' updated ({$newStatus->label()}).");
+    }
+
+    public function edit(TelegramUser $telegramUser, TelegramAccessGuard $guard): Response
+    {
+        $telegramUser->load(['devices:id', 'deviceGroups:id']);
+
+        return Inertia::render('telegram-users/Edit', [
+            'telegramUser' => [
+                'id' => $telegramUser->id,
+                'telegram_id' => $telegramUser->telegram_id,
+                'username' => $telegramUser->username,
+                'name' => $telegramUser->name,
+                'status' => $telegramUser->status->value,
+                'role' => $telegramUser->role->value,
+                'device_ids' => $telegramUser->devices->pluck('id')->values()->all(),
+                'device_group_ids' => $telegramUser->deviceGroups->pluck('id')->values()->all(),
+            ],
+            'roles' => array_map(
+                static fn (TelegramUserRole $r): array => ['value' => $r->value, 'label' => $r->label()],
+                TelegramUserRole::cases(),
+            ),
+            'devices' => Device::query()->orderBy('name')->get(['id', 'name', 'host', 'group_id', 'is_active']),
+            'groups' => DeviceGroup::query()->orderBy('name')->get(['id', 'name']),
+            'effectiveCount' => $guard->accessibleDevices($telegramUser)->count(),
+        ]);
+    }
+
+    public function update(
+        Request $request,
+        TelegramUser $telegramUser,
+        TelegramAccessGuard $guard,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'role' => ['required', Rule::enum(TelegramUserRole::class)],
+            'device_ids' => ['nullable', 'array'],
+            'device_ids.*' => ['integer', 'exists:devices,id'],
+            'device_group_ids' => ['nullable', 'array'],
+            'device_group_ids.*' => ['integer', 'exists:device_groups,id'],
+        ]);
+
+        $telegramUser->update([
+            'role' => $validated['role'],
+        ]);
+
+        $telegramUser->devices()->sync($validated['device_ids'] ?? []);
+        $telegramUser->deviceGroups()->sync($validated['device_group_ids'] ?? []);
+
+        $guard->invalidateCache($telegramUser);
+
+        return back()->with('success', "Updated role and scopes for '{$telegramUser->name}'.");
     }
 }

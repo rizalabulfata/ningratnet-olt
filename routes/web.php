@@ -130,6 +130,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:telegram-users.moderate')
         ->name('telegram-users.moderate');
 
+    Route::get('telegram-users/{telegramUser}/edit', [TelegramUserController::class, 'edit'])
+        ->middleware('can:telegram-users.update')
+        ->name('telegram-users.edit');
+
+    Route::put('telegram-users/{telegramUser}', [TelegramUserController::class, 'update'])
+        ->middleware('can:telegram-users.update')
+        ->name('telegram-users.update');
+
     Route::inertia('audit-logs', 'audit-logs/Index')
         ->middleware('can:logs.viewAny')
         ->name('audit-logs.index');
