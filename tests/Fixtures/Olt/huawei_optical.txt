@@ -1,0 +1,4 @@
+  ONT Rx optical power(dBm) : -18.42
+  ONT Tx optical power(dBm) : 2.25
+  Temperature(C)            : 43.0
+  Voltage(V)                : 3.31

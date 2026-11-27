@@ -1,0 +1,3 @@
+OLT Rx : -21.35 (dBm)
+ONU Rx : -19.80 (dBm)
+ONU Tx : 2.15 (dBm)

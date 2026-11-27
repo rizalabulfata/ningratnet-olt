@@ -1,0 +1,3 @@
+Interface EPON0/1:1
+Transmitted Power : 2.05 dBm
+Received Power    : -20.12 dBm

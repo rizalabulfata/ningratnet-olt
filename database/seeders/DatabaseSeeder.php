@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             SuperAdminSeeder::class,
             GenericCommandProfileSeeder::class,
+            StarterVendorProfilesSeeder::class,
         ]);
     }
 }

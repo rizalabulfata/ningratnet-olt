@@ -1,0 +1,5 @@
+OnuIndex   AdminState  OMCCState  PhaseState  Channel
+-----------------------------------------------------
+1/1/1:1    enable      enable     working     1(GPON)
+1/1/1:2    enable      disable    LOS         1(GPON)
+1/1/1:3    enable      enable     DyingGasp   1(GPON)
