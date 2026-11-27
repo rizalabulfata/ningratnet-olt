@@ -10,6 +10,8 @@ class FakeTelnetServer
 
     private ?int $childPid = null;
 
+    private int $ownerPid = 0;
+
     private string $banner = "Welcome to Fake OLT\r\n";
 
     private string $usernamePrompt = 'Username: ';
@@ -159,6 +161,7 @@ class FakeTelnetServer
 
         fclose($server);
         $this->childPid = $pid;
+        $this->ownerPid = posix_getpid();
 
         return $this->port;
     }
@@ -170,7 +173,7 @@ class FakeTelnetServer
 
     public function stop(): void
     {
-        if ($this->childPid !== null) {
+        if ($this->childPid !== null && $this->ownerPid === posix_getpid()) {
             posix_kill($this->childPid, SIGTERM);
             pcntl_waitpid($this->childPid, $status);
             $this->childPid = null;
