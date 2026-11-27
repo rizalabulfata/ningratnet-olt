@@ -2,9 +2,15 @@
 
 namespace App\Providers;
 
+use App\Policies\CommandLogPolicy;
+use App\Policies\CommandProfilePolicy;
+use App\Policies\DevicePolicy;
+use App\Policies\SettingPolicy;
+use App\Policies\TelegramUserPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -24,6 +30,36 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->registerGates();
+    }
+
+    protected function registerGates(): void
+    {
+        Gate::define('devices.viewAny', [DevicePolicy::class, 'viewAny']);
+        Gate::define('devices.view', [DevicePolicy::class, 'view']);
+        Gate::define('devices.create', [DevicePolicy::class, 'create']);
+        Gate::define('devices.update', [DevicePolicy::class, 'update']);
+        Gate::define('devices.delete', [DevicePolicy::class, 'delete']);
+        Gate::define('devices.testConnection', [DevicePolicy::class, 'testConnection']);
+
+        Gate::define('profiles.viewAny', [CommandProfilePolicy::class, 'viewAny']);
+        Gate::define('profiles.view', [CommandProfilePolicy::class, 'view']);
+        Gate::define('profiles.create', [CommandProfilePolicy::class, 'create']);
+        Gate::define('profiles.update', [CommandProfilePolicy::class, 'update']);
+        Gate::define('profiles.delete', [CommandProfilePolicy::class, 'delete']);
+
+        Gate::define('telegram-users.viewAny', [TelegramUserPolicy::class, 'viewAny']);
+        Gate::define('telegram-users.view', [TelegramUserPolicy::class, 'view']);
+        Gate::define('telegram-users.update', [TelegramUserPolicy::class, 'update']);
+        Gate::define('telegram-users.moderate', [TelegramUserPolicy::class, 'moderate']);
+        Gate::define('telegram-users.delete', [TelegramUserPolicy::class, 'delete']);
+
+        Gate::define('logs.viewAny', [CommandLogPolicy::class, 'viewAny']);
+        Gate::define('logs.view', [CommandLogPolicy::class, 'view']);
+        Gate::define('logs.export', [CommandLogPolicy::class, 'export']);
+
+        Gate::define('settings.viewAny', [SettingPolicy::class, 'viewAny']);
+        Gate::define('settings.update', [SettingPolicy::class, 'update']);
     }
 
     /**
