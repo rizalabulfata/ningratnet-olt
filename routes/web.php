@@ -24,6 +24,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:devices.create')
         ->name('devices.create');
 
+    Route::get('devices/{device}', [DeviceController::class, 'show'])
+        ->middleware('can:devices.view')
+        ->name('devices.show');
+
     Route::post('devices', [DeviceController::class, 'store'])
         ->middleware('can:devices.create')
         ->name('devices.store');

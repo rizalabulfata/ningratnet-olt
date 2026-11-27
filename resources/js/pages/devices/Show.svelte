@@ -1,0 +1,298 @@
+<script module lang="ts">
+    import { index as devicesIndex } from '@/routes/devices';
+
+    export const layout = {
+        breadcrumbs: [
+            { title: 'Devices', href: devicesIndex() },
+            { title: 'Details', href: devicesIndex() },
+        ],
+    };
+</script>
+
+<script lang="ts">
+    import { Deferred, Link, page, router } from '@inertiajs/svelte';
+    import Pencil from '@lucide/svelte/icons/pencil';
+    import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+    import Trash2 from '@lucide/svelte/icons/trash-2';
+    import AppHead from '@/components/AppHead.svelte';
+    import ConfirmDialog from '@/components/ConfirmDialog.svelte';
+    import PageHeader from '@/components/PageHeader.svelte';
+    import StatusBadge from '@/components/StatusBadge.svelte';
+    import { Button } from '@/components/ui/button';
+    import { Skeleton } from '@/components/ui/skeleton';
+    import { notify } from '@/lib/toast';
+    import { toUrl } from '@/lib/utils';
+    import {
+        destroy as devicesDestroy,
+        edit as devicesEdit,
+        show as devicesShow,
+    } from '@/routes/devices';
+
+    type LiveInfo = {
+        success: boolean;
+        data: Record<string, string | null>;
+        partial: boolean;
+        cached: boolean;
+        age_seconds: number;
+        error: string | null;
+    };
+
+    let {
+        device,
+        recentLogs,
+        scopedUsers,
+        liveInfo,
+    }: {
+        device: {
+            id: number;
+            name: string;
+            host: string;
+            port: number;
+            type: string;
+            vendor: string | null;
+            model: string | null;
+            status: string;
+            is_active: boolean;
+            max_sessions: number;
+            tags: string[];
+            last_seen_at: string | null;
+            last_error: string | null;
+            last_synced_at: string | null;
+            group: { id: number; name: string } | null;
+            command_profile: { id: number; name: string } | null;
+        };
+        recentLogs: Array<{
+            id: number;
+            action_key: string;
+            command: string;
+            status: string;
+            duration_ms: number;
+            error: string | null;
+            created_at: string | null;
+        }>;
+        scopedUsers: Array<{
+            id: number;
+            name: string;
+            username: string | null;
+            role: string;
+            status: string;
+        }>;
+        liveInfo?: LiveInfo;
+    } = $props();
+
+    const can = $derived(page.props.auth?.can);
+    let deleteOpen = $state(false);
+    let deleting = $state(false);
+    let refreshing = $state(false);
+
+    function refreshLiveInfo() {
+        refreshing = true;
+        router.reload({
+            only: ['liveInfo'],
+            data: { fresh: 1 },
+            onFinish: () => {
+                refreshing = false;
+            },
+        });
+    }
+
+    function deleteDevice() {
+        deleting = true;
+        router.delete(toUrl(devicesDestroy(device.id)), {
+            onSuccess: () => notify.success('Device deleted.'),
+            onError: () => {
+                deleting = false;
+                notify.error('Failed to delete device.');
+            },
+        });
+    }
+</script>
+
+<AppHead title={device.name} />
+
+<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+    <PageHeader
+        title={device.name}
+        description={`${device.host}:${device.port} • ${device.vendor ?? 'Unknown vendor'}`}
+    >
+        {#snippet actions()}
+            <StatusBadge status={device.status} />
+            {#if can?.devices.update}
+                <Button asChild variant="outline" size="sm">
+                    {#snippet children(props)}
+                        <Link {...props} href={toUrl(devicesEdit(device.id))}>
+                            <Pencil class="mr-1.5 size-4" />
+                            Edit
+                        </Link>
+                    {/snippet}
+                </Button>
+            {/if}
+            {#if can?.devices.delete}
+                <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onclick={() => (deleteOpen = true)}
+                >
+                    <Trash2 class="mr-1.5 size-4" />
+                    Delete
+                </Button>
+            {/if}
+        {/snippet}
+    </PageHeader>
+
+    <div class="grid gap-6 lg:grid-cols-3">
+        <div class="rounded-xl border border-border bg-card p-5 lg:col-span-2">
+            <div class="mb-4 flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-medium">Live Device Info</h2>
+                    {#if liveInfo?.cached}
+                        <p class="text-xs text-muted-foreground">
+                            Cached {liveInfo.age_seconds}s ago
+                        </p>
+                    {/if}
+                </div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={refreshing}
+                    onclick={refreshLiveInfo}
+                >
+                    <RefreshCw class={`mr-1.5 size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                    Refresh
+                </Button>
+            </div>
+
+            <Deferred data="liveInfo">
+                {#snippet fallback()}
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <Skeleton class="h-5 w-full" />
+                        <Skeleton class="h-5 w-full" />
+                        <Skeleton class="h-5 w-full" />
+                        <Skeleton class="h-5 w-full" />
+                    </div>
+                {/snippet}
+
+                {#if liveInfo && !liveInfo.success}
+                    <div
+                        class="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-400"
+                        role="alert"
+                    >
+                        {liveInfo.error ?? 'Failed to fetch live device info.'}
+                    </div>
+                {:else if liveInfo}
+                    <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                        {#each Object.entries(liveInfo.data) as [key, val] (key)}
+                            <div class="flex flex-col rounded-md bg-muted/40 p-2.5">
+                                <dt class="text-xs uppercase text-muted-foreground">
+                                    {key.replaceAll('_', ' ')}
+                                </dt>
+                                <dd class="mt-0.5 font-mono text-xs">
+                                    {val ?? '—'}
+                                </dd>
+                            </div>
+                        {/each}
+                    </dl>
+                {/if}
+            </Deferred>
+        </div>
+
+        <div class="rounded-xl border border-border bg-card p-5">
+            <h2 class="mb-3 text-base font-medium">Configuration</h2>
+            <dl class="grid gap-2.5 text-sm">
+                <div class="flex justify-between">
+                    <dt class="text-muted-foreground">Type</dt>
+                    <dd class="uppercase">{device.type}</dd>
+                </div>
+                <div class="flex justify-between">
+                    <dt class="text-muted-foreground">Group</dt>
+                    <dd>{device.group?.name ?? 'Ungrouped'}</dd>
+                </div>
+                <div class="flex justify-between">
+                    <dt class="text-muted-foreground">Profile</dt>
+                    <dd>{device.command_profile?.name ?? 'None'}</dd>
+                </div>
+                <div class="flex justify-between">
+                    <dt class="text-muted-foreground">Max Sessions</dt>
+                    <dd>{device.max_sessions}</dd>
+                </div>
+                <div class="flex justify-between">
+                    <dt class="text-muted-foreground">Active</dt>
+                    <dd>{device.is_active ? 'Yes' : 'No'}</dd>
+                </div>
+            </dl>
+        </div>
+    </div>
+
+    <div class="grid gap-6 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-card p-5">
+            <h2 class="mb-3 text-base font-medium">Recent Command Logs</h2>
+            {#if recentLogs.length === 0}
+                <p class="text-sm text-muted-foreground">No commands executed yet.</p>
+            {:else}
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="border-b border-border text-muted-foreground">
+                            <tr>
+                                <th class="py-2 pr-3">Action</th>
+                                <th class="py-2 pr-3">Status</th>
+                                <th class="py-2 pr-3">Duration</th>
+                                <th class="py-2">Time</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-border">
+                            {#each recentLogs as log (log.id)}
+                                <tr>
+                                    <td class="py-2 pr-3 font-mono">{log.action_key}</td>
+                                    <td class="py-2 pr-3">
+                                        <StatusBadge status={log.status} />
+                                    </td>
+                                    <td class="py-2 pr-3">{log.duration_ms} ms</td>
+                                    <td class="py-2 text-muted-foreground">
+                                        {log.created_at
+                                            ? new Date(log.created_at).toLocaleString()
+                                            : '—'}
+                                    </td>
+                                </tr>
+                            {/each}
+                        </tbody>
+                    </table>
+                </div>
+            {/if}
+        </div>
+
+        <div class="rounded-xl border border-border bg-card p-5">
+            <h2 class="mb-3 text-base font-medium">Telegram Access Scope</h2>
+            {#if scopedUsers.length === 0}
+                <p class="text-sm text-muted-foreground">
+                    No Telegram users currently have access to this device.
+                </p>
+            {:else}
+                <ul class="divide-y divide-border text-sm">
+                    {#each scopedUsers as user (user.id)}
+                        <li class="flex items-center justify-between py-2">
+                            <div>
+                                <div class="font-medium">{user.name}</div>
+                                <div class="text-xs text-muted-foreground">
+                                    {user.username ? `@${user.username}` : 'No username'} • {user.role}
+                                </div>
+                            </div>
+                            <StatusBadge status={user.status} />
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
+        </div>
+    </div>
+</div>
+
+<ConfirmDialog
+    bind:open={deleteOpen}
+    title={`Delete ${device.name}?`}
+    description="This permanently removes the device and its access scopes."
+    confirmLabel="Delete"
+    destructive
+    loading={deleting}
+    onConfirm={deleteDevice}
+/>

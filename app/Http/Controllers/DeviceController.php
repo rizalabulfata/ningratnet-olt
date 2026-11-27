@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\ActionService;
 use App\Enums\DeviceStatus;
 use App\Enums\DeviceType;
 use App\Http\Requests\DeviceRequest;
+use App\Models\CommandLog;
 use App\Models\CommandProfile;
 use App\Models\Device;
 use App\Models\DeviceGroup;
+use App\Models\TelegramUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class DeviceController extends Controller
 {
@@ -108,6 +113,93 @@ class DeviceController extends Controller
         $verb = $validated['is_active'] ? 'activated' : 'deactivated';
 
         return back()->with('success', count($validated['ids'])." device(s) {$verb}.");
+    }
+
+    public function show(Request $request, Device $device, ActionService $actionService): Response
+    {
+        $device->load(['group:id,name', 'commandProfile:id,name']);
+
+        $recentLogs = CommandLog::query()
+            ->where('device_id', $device->id)
+            ->latest('created_at')
+            ->limit(15)
+            ->get()
+            ->map(static fn (CommandLog $log): array => [
+                'id' => $log->id,
+                'action_key' => $log->action_key,
+                'command' => $log->command,
+                'status' => $log->status,
+                'duration_ms' => $log->duration_ms,
+                'error' => $log->error,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ]);
+
+        $scopedUsers = TelegramUser::query()
+            ->where(static function ($query) use ($device): void {
+                $query->whereHas('devices', static fn ($q) => $q->where('devices.id', $device->id));
+
+                if ($device->group_id !== null) {
+                    $query->orWhereHas('deviceGroups', static fn ($q) => $q->where('device_groups.id', $device->group_id));
+                }
+            })
+            ->orderBy('name')
+            ->get(['id', 'name', 'username', 'role', 'status']);
+
+        $forceFresh = $request->boolean('fresh');
+        $actor = $request->user();
+
+        return Inertia::render('devices/Show', [
+            'device' => [
+                'id' => $device->id,
+                'name' => $device->name,
+                'host' => $device->host,
+                'port' => $device->port,
+                'type' => $device->type->value,
+                'vendor' => $device->vendor,
+                'model' => $device->model,
+                'status' => $device->status->value,
+                'is_active' => $device->is_active,
+                'max_sessions' => $device->max_sessions,
+                'tags' => $device->tags ?? [],
+                'last_seen_at' => $device->last_seen_at?->toIso8601String(),
+                'last_error' => $device->last_error,
+                'last_synced_at' => $device->last_synced_at?->toIso8601String(),
+                'group' => $device->group ? ['id' => $device->group->id, 'name' => $device->group->name] : null,
+                'command_profile' => $device->commandProfile ? ['id' => $device->commandProfile->id, 'name' => $device->commandProfile->name] : null,
+            ],
+            'recentLogs' => $recentLogs,
+            'scopedUsers' => $scopedUsers->map(static fn (TelegramUser $u): array => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'username' => $u->username,
+                'role' => $u->role->value,
+                'status' => $u->status->value,
+            ]),
+            'liveInfo' => Inertia::defer(static function () use ($actionService, $device, $actor, $forceFresh): array {
+                try {
+                    $result = $actionService->run($device, ActionKey::DeviceInfo, [], $actor, $forceFresh);
+                    $serialized = $result->toArray();
+
+                    return [
+                        'success' => $result->success,
+                        'data' => is_array($serialized['data']) ? $serialized['data'] : [],
+                        'partial' => $result->partial,
+                        'cached' => $result->cached,
+                        'age_seconds' => $result->ageSeconds,
+                        'error' => $result->error,
+                    ];
+                } catch (Throwable $e) {
+                    return [
+                        'success' => false,
+                        'data' => [],
+                        'partial' => false,
+                        'cached' => false,
+                        'age_seconds' => 0,
+                        'error' => $e->getMessage(),
+                    ];
+                }
+            }),
+        ]);
     }
 
     public function create(): Response
