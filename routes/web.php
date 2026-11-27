@@ -5,6 +5,7 @@ use App\Http\Controllers\DeviceConnectionTestController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceGroupController;
 use App\Http\Controllers\DeviceImportController;
+use App\Http\Controllers\ProfileActionController;
 use App\Http\Controllers\QuickSearchController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
@@ -102,6 +103,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('command-profiles/{commandProfile}', [CommandProfileController::class, 'destroy'])
         ->middleware('can:profiles.delete')
         ->name('command-profiles.destroy');
+
+    Route::put('command-profiles/{commandProfile}/actions', [ProfileActionController::class, 'upsert'])
+        ->middleware('can:profiles.update')
+        ->name('command-profiles.actions.upsert');
+
+    Route::delete('command-profiles/{commandProfile}/actions/{actionKey}', [ProfileActionController::class, 'revert'])
+        ->middleware('can:profiles.update')
+        ->name('command-profiles.actions.revert');
 
     Route::inertia('telegram-users', 'telegram-users/Index')
         ->middleware('can:telegram-users.viewAny')

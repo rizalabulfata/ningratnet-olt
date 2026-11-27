@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\Parsers\ParserFactory;
+use App\Domain\Olt\Profiles\ProfileResolver;
 use App\Http\Requests\CommandProfileRequest;
 use App\Models\CommandProfile;
+use App\Models\ProfileAction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,12 +68,39 @@ class CommandProfileController extends Controller
             ->with('success', "Profile '{$profile->name}' created.");
     }
 
-    public function edit(CommandProfile $commandProfile): Response
+    public function edit(CommandProfile $commandProfile, ProfileResolver $resolver, ParserFactory $parserFactory): Response
     {
         $parents = CommandProfile::query()
             ->where('id', '!=', $commandProfile->id)
             ->orderBy('name')
             ->get(['id', 'name', 'vendor']);
+
+        $ownActions = $commandProfile->actions()->get()->keyBy('action_key');
+        $parentResolved = $commandProfile->parent ? $resolver->resolve($commandProfile->parent) : null;
+
+        $actions = [];
+
+        foreach (ActionKey::cases() as $actionKey) {
+            if ($actionKey === ActionKey::Raw) {
+                continue;
+            }
+
+            /** @var ProfileAction|null $own */
+            $own = $ownActions->get($actionKey->value);
+            $inherited = $parentResolved?->action($actionKey);
+            $effective = $own ?? $inherited;
+
+            $actions[] = [
+                'action_key' => $actionKey->value,
+                'label' => $actionKey->label(),
+                'is_overridden' => $own !== null,
+                'has_inherited' => $inherited !== null,
+                'commands' => $effective !== null ? $effective->commands : [],
+                'parser' => $effective !== null ? $effective->parser : ['type' => 'regex'],
+                'is_write' => $effective !== null ? $effective->is_write : $actionKey->isWrite(),
+                'cache_ttl' => $effective !== null ? $effective->cache_ttl : 60,
+            ];
+        }
 
         return Inertia::render('profiles/Edit', [
             'profile' => [
@@ -83,6 +114,8 @@ class CommandProfileController extends Controller
                 'timeouts' => $commandProfile->timeouts ?? [],
             ],
             'parents' => $parents,
+            'actions' => $actions,
+            'parserTypes' => $parserFactory->supportedTypes(),
         ]);
     }
 

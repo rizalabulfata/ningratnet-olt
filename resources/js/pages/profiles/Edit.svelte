@@ -10,27 +10,295 @@
 </script>
 
 <script lang="ts">
+    import { router } from '@inertiajs/svelte';
+    import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
     import AppHead from '@/components/AppHead.svelte';
     import PageHeader from '@/components/PageHeader.svelte';
+    import { Badge } from '@/components/ui/badge';
+    import { Button } from '@/components/ui/button';
+    import { Checkbox } from '@/components/ui/checkbox';
+    import { Input } from '@/components/ui/input';
+    import { Label } from '@/components/ui/label';
+    import { notify } from '@/lib/toast';
+    import { toUrl } from '@/lib/utils';
+    import {
+        revert as actionsRevert,
+        upsert as actionsUpsert,
+    } from '@/routes/command-profiles/actions';
     import ProfileForm from './Form.svelte';
     import type { ProfileFormModel } from './Form.svelte';
+
+    type ActionEntry = {
+        action_key: string;
+        label: string;
+        is_overridden: boolean;
+        has_inherited: boolean;
+        commands: string[];
+        parser: Record<string, unknown>;
+        is_write: boolean;
+        cache_ttl: number;
+    };
 
     let {
         profile,
         parents,
+        actions,
+        parserTypes,
     }: {
         profile: ProfileFormModel;
         parents: Array<{ id: number; name: string; vendor: string | null }>;
+        actions: ActionEntry[];
+        parserTypes: string[];
     } = $props();
+
+    let editingKey = $state<string | null>(null);
+    let commandsText = $state('');
+    let parserType = $state('regex');
+    let parserConfigJson = $state('{}');
+    let isWrite = $state(false);
+    let cacheTtl = $state(60);
+
+    const variableChips = ['{port}', '{onu}', '{query}'];
+
+    function openActionEditor(entry: ActionEntry) {
+        editingKey = entry.action_key;
+        commandsText = entry.commands.join('\n');
+        parserType =
+            typeof entry.parser.type === 'string' ? entry.parser.type : 'regex';
+        const rest = { ...entry.parser };
+        delete rest.type;
+        parserConfigJson = JSON.stringify(rest, null, 2);
+        isWrite = entry.is_write;
+        cacheTtl = entry.cache_ttl;
+    }
+
+    function appendChip(chip: string) {
+        commandsText = commandsText.endsWith(' ') || commandsText === ''
+            ? `${commandsText}${chip}`
+            : `${commandsText} ${chip}`;
+    }
+
+    function saveAction() {
+        if (!editingKey) {
+            return;
+        }
+
+        let parsedConfig: Record<string, unknown> = {};
+        try {
+            parsedConfig = JSON.parse(parserConfigJson || '{}') as Record<
+                string,
+                unknown
+            >;
+        } catch {
+            notify.error('Parser config must be valid JSON.');
+
+            return;
+        }
+
+        const commands = commandsText
+            .split('\n')
+            .map((l) => l.trim())
+            .filter((l) => l !== '');
+
+        router.put(
+            toUrl(actionsUpsert(profile.id)),
+            {
+                action_key: editingKey,
+                commands,
+                parser: { type: parserType, ...parsedConfig },
+                is_write: isWrite,
+                cache_ttl: Number(cacheTtl),
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    editingKey = null;
+                    notify.success('Action saved.');
+                },
+                onError: () => notify.error('Invalid action configuration.'),
+            },
+        );
+    }
+
+    function revertAction(actionKey: string) {
+        router.delete(
+            toUrl(actionsRevert({ commandProfile: profile.id, actionKey })),
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (editingKey === actionKey) {
+                        editingKey = null;
+                    }
+                    notify.success('Reverted to inherited action.');
+                },
+            },
+        );
+    }
 </script>
 
 <AppHead title={`Edit ${profile.name}`} />
 
-<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+<div class="flex flex-1 flex-col gap-8 p-4 md:p-6">
     <PageHeader
         title={`Edit ${profile.name}`}
-        description="Update login prompts, timeouts, or parent inheritance."
+        description="Update login prompts, timeouts, inheritance, and per-action commands."
     />
 
     <ProfileForm {profile} {parents} />
+
+    <section class="max-w-3xl space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold">Profile Actions</h2>
+            <p class="text-xs text-muted-foreground">
+                Override individual actions or inherit them from the parent profile.
+            </p>
+        </div>
+
+        <div class="divide-y divide-border rounded-xl border border-border bg-card">
+            {#each actions as entry (entry.action_key)}
+                <div class="p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-medium text-sm">{entry.label}</span>
+                            <code class="rounded bg-muted px-1.5 py-0.5 text-xs">
+                                {entry.action_key}
+                            </code>
+                            {#if entry.is_overridden}
+                                <Badge variant="default" class="text-[11px]">
+                                    Overridden
+                                </Badge>
+                            {:else if entry.has_inherited}
+                                <Badge variant="outline" class="text-[11px] text-muted-foreground">
+                                    Inherited
+                                </Badge>
+                            {:else}
+                                <Badge variant="outline" class="text-[11px] text-muted-foreground">
+                                    Unconfigured
+                                </Badge>
+                            {/if}
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            {#if entry.is_overridden && entry.has_inherited}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onclick={() => revertAction(entry.action_key)}
+                                >
+                                    <RotateCcw class="mr-1 size-3.5" />
+                                    Revert
+                                </Button>
+                            {/if}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onclick={() => openActionEditor(entry)}
+                            >
+                                {entry.is_overridden ? 'Edit' : 'Override'}
+                            </Button>
+                        </div>
+                    </div>
+
+                    {#if editingKey === entry.action_key}
+                        <div class="mt-4 grid gap-4 border-t border-border pt-4">
+                            <div class="grid gap-1.5">
+                                <div class="flex items-center justify-between">
+                                    <Label for={`cmd-${entry.action_key}`}>
+                                        Commands (one per line)
+                                    </Label>
+                                    <div class="flex gap-1">
+                                        {#each variableChips as chip (chip)}
+                                            <button
+                                                type="button"
+                                                class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] hover:bg-accent"
+                                                onclick={() => appendChip(chip)}
+                                            >
+                                                {chip}
+                                            </button>
+                                        {/each}
+                                    </div>
+                                </div>
+                                <textarea
+                                    id={`cmd-${entry.action_key}`}
+                                    bind:value={commandsText}
+                                    rows={3}
+                                    class="w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+                                ></textarea>
+                            </div>
+
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                <div class="grid gap-1.5">
+                                    <Label for={`parser-${entry.action_key}`}>
+                                        Parser Type
+                                    </Label>
+                                    <select
+                                        id={`parser-${entry.action_key}`}
+                                        bind:value={parserType}
+                                        class="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                    >
+                                        {#each parserTypes as pt (pt)}
+                                            <option value={pt}>{pt}</option>
+                                        {/each}
+                                    </select>
+                                </div>
+
+                                <div class="grid gap-1.5">
+                                    <Label for={`ttl-${entry.action_key}`}>
+                                        Cache TTL (s)
+                                    </Label>
+                                    <Input
+                                        id={`ttl-${entry.action_key}`}
+                                        type="number"
+                                        min={0}
+                                        max={86400}
+                                        bind:value={cacheTtl}
+                                    />
+                                </div>
+
+                                <div class="flex items-center gap-2 self-end pb-2">
+                                    <Checkbox
+                                        id={`write-${entry.action_key}`}
+                                        checked={isWrite}
+                                        onCheckedChange={(v) =>
+                                            (isWrite = Boolean(v))}
+                                    />
+                                    <Label for={`write-${entry.action_key}`}>
+                                        Write action
+                                    </Label>
+                                </div>
+                            </div>
+
+                            <div class="grid gap-1.5">
+                                <Label for={`cfg-${entry.action_key}`}>
+                                    Parser Config (JSON)
+                                </Label>
+                                <textarea
+                                    id={`cfg-${entry.action_key}`}
+                                    bind:value={parserConfigJson}
+                                    rows={5}
+                                    class="w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+                                ></textarea>
+                            </div>
+
+                            <div class="flex justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onclick={() => (editingKey = null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="button" size="sm" onclick={saveAction}>
+                                    Save Action
+                                </Button>
+                            </div>
+                        </div>
+                    {/if}
+                </div>
+            {/each}
+        </div>
+    </section>
 </div>
