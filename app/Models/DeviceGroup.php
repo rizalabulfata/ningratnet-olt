@@ -6,6 +6,7 @@ use Database\Factories\DeviceGroupFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -28,5 +29,14 @@ class DeviceGroup extends Model
     public function devices(): HasMany
     {
         return $this->hasMany(Device::class, 'group_id');
+    }
+
+    /**
+     * @return BelongsToMany<TelegramUser, $this>
+     */
+    public function telegramUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(TelegramUser::class, 'telegram_user_device_group')
+            ->withTimestamps();
     }
 }

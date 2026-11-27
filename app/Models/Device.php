@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -96,5 +97,14 @@ class Device extends Model
     public function commandProfile(): BelongsTo
     {
         return $this->belongsTo(CommandProfile::class, 'command_profile_id');
+    }
+
+    /**
+     * @return BelongsToMany<TelegramUser, $this>
+     */
+    public function telegramUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(TelegramUser::class, 'telegram_user_device')
+            ->withTimestamps();
     }
 }
