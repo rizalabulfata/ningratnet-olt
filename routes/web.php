@@ -20,6 +20,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:devices.viewAny')
         ->name('devices.index');
 
+    Route::get('devices/create', [DeviceController::class, 'create'])
+        ->middleware('can:devices.create')
+        ->name('devices.create');
+
+    Route::post('devices', [DeviceController::class, 'store'])
+        ->middleware('can:devices.create')
+        ->name('devices.store');
+
+    Route::get('devices/{device}/edit', [DeviceController::class, 'edit'])
+        ->middleware('can:devices.update')
+        ->name('devices.edit');
+
+    Route::put('devices/{device}', [DeviceController::class, 'update'])
+        ->middleware('can:devices.update')
+        ->name('devices.update');
+
+    Route::delete('devices/{device}', [DeviceController::class, 'destroy'])
+        ->middleware('can:devices.delete')
+        ->name('devices.destroy');
+
     Route::post('devices/bulk-status', [DeviceController::class, 'bulkStatus'])
         ->middleware('can:devices.update')
         ->name('devices.bulk-status');

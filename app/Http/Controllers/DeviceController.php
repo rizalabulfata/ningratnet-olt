@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\DeviceStatus;
 use App\Enums\DeviceType;
+use App\Http\Requests\DeviceRequest;
+use App\Models\CommandProfile;
 use App\Models\Device;
 use App\Models\DeviceGroup;
 use Illuminate\Http\RedirectResponse;
@@ -106,5 +108,96 @@ class DeviceController extends Controller
         $verb = $validated['is_active'] ? 'activated' : 'deactivated';
 
         return back()->with('success', count($validated['ids'])." device(s) {$verb}.");
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('devices/Create', $this->formOptions());
+    }
+
+    public function store(DeviceRequest $request): RedirectResponse
+    {
+        $data = $request->validated();
+        unset($data['clear_enable_password']);
+
+        $device = Device::query()->create($data);
+
+        return redirect()
+            ->route('devices.edit', $device)
+            ->with('success', "Device '{$device->name}' created.");
+    }
+
+    public function edit(Device $device): Response
+    {
+        return Inertia::render('devices/Edit', [
+            ...$this->formOptions(),
+            'device' => [
+                'id' => $device->id,
+                'name' => $device->name,
+                'host' => $device->host,
+                'port' => $device->port,
+                'type' => $device->type->value,
+                'vendor' => $device->vendor,
+                'model' => $device->model,
+                'command_profile_id' => $device->command_profile_id,
+                'group_id' => $device->group_id,
+                'driver' => $device->driver,
+                'username' => $device->username,
+                'has_enable_password' => $device->enable_password !== null && $device->enable_password !== '',
+                'max_sessions' => $device->max_sessions,
+                'is_active' => $device->is_active,
+                'tags' => $device->tags ?? [],
+                'status' => $device->status->value,
+            ],
+        ]);
+    }
+
+    public function update(DeviceRequest $request, Device $device): RedirectResponse
+    {
+        $data = $request->validated();
+        $clearEnable = (bool) ($data['clear_enable_password'] ?? false);
+        unset($data['clear_enable_password']);
+
+        if (! isset($data['password']) || $data['password'] === '') {
+            unset($data['password']);
+        }
+
+        if ($clearEnable) {
+            $data['enable_password'] = null;
+        } elseif (! isset($data['enable_password']) || $data['enable_password'] === '') {
+            unset($data['enable_password']);
+        }
+
+        $device->update($data);
+
+        return back()->with('success', "Device '{$device->name}' updated.");
+    }
+
+    public function destroy(Device $device): RedirectResponse
+    {
+        $name = $device->name;
+        $device->delete();
+
+        return redirect()
+            ->route('devices.index')
+            ->with('success', "Device '{$name}' deleted.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formOptions(): array
+    {
+        return [
+            'groups' => DeviceGroup::query()->orderBy('name')->get(['id', 'name']),
+            'profiles' => CommandProfile::query()->orderBy('name')->get(['id', 'name', 'vendor']),
+            'types' => array_map(
+                static fn (DeviceType $t): array => ['value' => $t->value, 'label' => $t->label()],
+                DeviceType::cases(),
+            ),
+            'drivers' => [
+                ['value' => '', 'label' => 'ProfileDriver (Default)'],
+            ],
+        ];
     }
 }
