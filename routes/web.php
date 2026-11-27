@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CommandProfileController;
 use App\Http\Controllers\DeviceConnectionTestController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceGroupController;
@@ -74,9 +75,33 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:devices.testConnection')
         ->name('devices.test-connection');
 
-    Route::inertia('command-profiles', 'profiles/Index')
+    Route::get('command-profiles', [CommandProfileController::class, 'index'])
         ->middleware('can:profiles.viewAny')
         ->name('command-profiles.index');
+
+    Route::get('command-profiles/create', [CommandProfileController::class, 'create'])
+        ->middleware('can:profiles.create')
+        ->name('command-profiles.create');
+
+    Route::post('command-profiles', [CommandProfileController::class, 'store'])
+        ->middleware('can:profiles.create')
+        ->name('command-profiles.store');
+
+    Route::get('command-profiles/{commandProfile}/edit', [CommandProfileController::class, 'edit'])
+        ->middleware('can:profiles.update')
+        ->name('command-profiles.edit');
+
+    Route::put('command-profiles/{commandProfile}', [CommandProfileController::class, 'update'])
+        ->middleware('can:profiles.update')
+        ->name('command-profiles.update');
+
+    Route::post('command-profiles/{commandProfile}/clone', [CommandProfileController::class, 'clone'])
+        ->middleware('can:profiles.create')
+        ->name('command-profiles.clone');
+
+    Route::delete('command-profiles/{commandProfile}', [CommandProfileController::class, 'destroy'])
+        ->middleware('can:profiles.delete')
+        ->name('command-profiles.destroy');
 
     Route::inertia('telegram-users', 'telegram-users/Index')
         ->middleware('can:telegram-users.viewAny')

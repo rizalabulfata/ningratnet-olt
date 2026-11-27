@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\CommandProfileRequest;
+use App\Models\CommandProfile;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class CommandProfileController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        $profiles = CommandProfile::query()
+            ->with('parent:id,name')
+            ->withCount(['actions', 'devices'])
+            ->when($search !== '', static function ($query) use ($search): void {
+                $like = '%'.strtolower($search).'%';
+                $query->where(static function ($inner) use ($like): void {
+                    $inner->whereRaw('LOWER(name) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(vendor) LIKE ?', [$like]);
+                });
+            })
+            ->orderByDesc('is_system')
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(static fn (CommandProfile $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'vendor' => $p->vendor,
+                'description' => $p->description,
+                'is_system' => $p->is_system,
+                'parent' => $p->parent ? ['id' => $p->parent->id, 'name' => $p->parent->name] : null,
+                'actions_count' => $p->actions_count,
+                'devices_count' => $p->devices_count,
+            ]);
+
+        return Inertia::render('profiles/Index', [
+            'profiles' => $profiles,
+            'filters' => ['search' => $search],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        return Inertia::render('profiles/Create', [
+            'parents' => CommandProfile::query()->orderBy('name')->get(['id', 'name', 'vendor']),
+        ]);
+    }
+
+    public function store(CommandProfileRequest $request): RedirectResponse
+    {
+        $profile = CommandProfile::query()->create($request->validated());
+
+        return redirect()
+            ->route('command-profiles.edit', $profile)
+            ->with('success', "Profile '{$profile->name}' created.");
+    }
+
+    public function edit(CommandProfile $commandProfile): Response
+    {
+        $parents = CommandProfile::query()
+            ->where('id', '!=', $commandProfile->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'vendor']);
+
+        return Inertia::render('profiles/Edit', [
+            'profile' => [
+                'id' => $commandProfile->id,
+                'name' => $commandProfile->name,
+                'vendor' => $commandProfile->vendor,
+                'description' => $commandProfile->description,
+                'extends_id' => $commandProfile->extends_id,
+                'is_system' => $commandProfile->is_system,
+                'login' => $commandProfile->login ?? [],
+                'timeouts' => $commandProfile->timeouts ?? [],
+            ],
+            'parents' => $parents,
+        ]);
+    }
+
+    public function update(CommandProfileRequest $request, CommandProfile $commandProfile): RedirectResponse
+    {
+        if ($commandProfile->is_system) {
+            abort(403, 'System profiles are locked and cannot be modified.');
+        }
+
+        $commandProfile->update($request->validated());
+
+        return back()->with('success', "Profile '{$commandProfile->name}' updated.");
+    }
+
+    public function clone(CommandProfile $commandProfile): RedirectResponse
+    {
+        $copy = DB::transaction(static function () use ($commandProfile): CommandProfile {
+            $baseName = $commandProfile->name.' (Copy)';
+            $name = $baseName;
+            $suffix = 2;
+
+            while (CommandProfile::query()->where('name', $name)->exists()) {
+                $name = "{$baseName} {$suffix}";
+                $suffix++;
+            }
+
+            $clone = CommandProfile::query()->create([
+                'extends_id' => $commandProfile->extends_id,
+                'name' => $name,
+                'vendor' => $commandProfile->vendor,
+                'description' => $commandProfile->description,
+                'is_system' => false,
+                'login' => $commandProfile->login,
+                'timeouts' => $commandProfile->timeouts,
+            ]);
+
+            foreach ($commandProfile->actions as $action) {
+                $clone->actions()->create([
+                    'action_key' => $action->action_key,
+                    'commands' => $action->commands,
+                    'parser' => $action->parser,
+                    'is_write' => $action->is_write,
+                    'cache_ttl' => $action->cache_ttl,
+                ]);
+            }
+
+            return $clone;
+        });
+
+        return redirect()
+            ->route('command-profiles.edit', $copy)
+            ->with('success', "Cloned profile as '{$copy->name}'.");
+    }
+
+    public function destroy(CommandProfile $commandProfile): RedirectResponse
+    {
+        Gate::authorize('delete', $commandProfile);
+
+        $name = $commandProfile->name;
+        $commandProfile->delete();
+
+        return redirect()
+            ->route('command-profiles.index')
+            ->with('success', "Profile '{$name}' deleted.");
+    }
+}
