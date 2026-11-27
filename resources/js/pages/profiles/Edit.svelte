@@ -25,6 +25,7 @@
         revert as actionsRevert,
         upsert as actionsUpsert,
     } from '@/routes/command-profiles/actions';
+    import { testParser as profilesTestParser } from '@/routes/command-profiles';
     import ProfileForm from './Form.svelte';
     import type { ProfileFormModel } from './Form.svelte';
 
@@ -57,6 +58,70 @@
     let parserConfigJson = $state('{}');
     let isWrite = $state(false);
     let cacheTtl = $state(60);
+
+    let testActionKey = $state('onu.optical');
+    let testRawOutput = $state('');
+    let testParserJson = $state(
+        JSON.stringify(
+            {
+                type: 'regex',
+                fields: {
+                    rx_power: {
+                        pattern: '/Rx:\\s*(?<rx_power>-?\\d+\\.\\d+)/i',
+                        type: 'float',
+                    },
+                },
+            },
+            null,
+            2,
+        ),
+    );
+    let testRunning = $state(false);
+    let testResult = $state<{
+        parsed?: unknown;
+        dto?: unknown;
+        partial?: boolean;
+        unmatched_fields?: string[];
+        message?: string;
+    } | null>(null);
+
+    async function runParserTest() {
+        let parserObj: Record<string, unknown>;
+        try {
+            parserObj = JSON.parse(testParserJson) as Record<string, unknown>;
+        } catch {
+            notify.error('Parser JSON is invalid.');
+
+            return;
+        }
+
+        testRunning = true;
+        testResult = null;
+
+        try {
+            const csrf =
+                document
+                    .querySelector('meta[name="csrf-token"]')
+                    ?.getAttribute('content') ?? '';
+            const res = await fetch(toUrl(profilesTestParser()), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    action_key: testActionKey,
+                    parser: parserObj,
+                    raw_output: testRawOutput,
+                }),
+            });
+
+            testResult = (await res.json()) as typeof testResult;
+        } finally {
+            testRunning = false;
+        }
+    }
 
     const variableChips = ['{port}', '{onu}', '{query}'];
 
@@ -299,6 +364,86 @@
                     {/if}
                 </div>
             {/each}
+        </div>
+    </section>
+
+    <section class="max-w-3xl space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold">Parser Tester</h2>
+            <p class="text-xs text-muted-foreground">
+                Paste raw CLI output and test parser extraction and DTO mapping.
+            </p>
+        </div>
+
+        <div class="grid gap-4 rounded-xl border border-border bg-card p-6">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-1.5">
+                    <Label for="tester-action">Action Key</Label>
+                    <select
+                        id="tester-action"
+                        bind:value={testActionKey}
+                        class="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                        {#each actions as a (a.action_key)}
+                            <option value={a.action_key}>{a.action_key}</option>
+                        {/each}
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid gap-1.5">
+                <Label for="tester-raw">Raw CLI Output</Label>
+                <textarea
+                    id="tester-raw"
+                    bind:value={testRawOutput}
+                    rows={5}
+                    placeholder="Paste sample Telnet output here…"
+                    class="w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+                ></textarea>
+            </div>
+
+            <div class="grid gap-1.5">
+                <Label for="tester-parser">Parser JSON</Label>
+                <textarea
+                    id="tester-parser"
+                    bind:value={testParserJson}
+                    rows={6}
+                    class="w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+                ></textarea>
+            </div>
+
+            <div class="flex justify-end">
+                <Button
+                    type="button"
+                    size="sm"
+                    disabled={testRunning}
+                    onclick={runParserTest}
+                >
+                    {testRunning ? 'Running…' : 'Run Parser Test'}
+                </Button>
+            </div>
+
+            {#if testResult}
+                {#if testResult.message}
+                    <div
+                        class="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-400"
+                    >
+                        {testResult.message}
+                    </div>
+                {:else}
+                    <div class="grid gap-3 rounded-md border border-border bg-muted/30 p-3 text-xs">
+                        {#if testResult.unmatched_fields && testResult.unmatched_fields.length > 0}
+                            <div class="text-amber-600 dark:text-amber-400">
+                                Unmatched fields: {testResult.unmatched_fields.join(', ')}
+                            </div>
+                        {/if}
+                        <div>
+                            <div class="mb-1 font-medium">Mapped DTO</div>
+                            <pre class="overflow-x-auto rounded bg-background p-2">{JSON.stringify(testResult.dto, null, 2)}</pre>
+                        </div>
+                    </div>
+                {/if}
+            {/if}
         </div>
     </section>
 </div>
