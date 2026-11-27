@@ -55,7 +55,10 @@ class OnuSearchHandler
                 $onu = htmlspecialchars((string) $row['onu_id'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $sn = htmlspecialchars((string) ($row['sn'] ?? $row['mac'] ?? '-'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $status = htmlspecialchars((string) ($row['status'] ?? '-'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                $lines[] = "• <b>{$dev}</b> <code>{$onu}</code> ({$sn}) [{$status}]";
+                $name = isset($row['name']) && $row['name'] !== ''
+                    ? ' — '.htmlspecialchars((string) $row['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                    : '';
+                $lines[] = "• <b>{$dev}</b> <code>{$onu}</code> ({$sn}) [{$status}]{$name}";
             }
 
             $bot->sendMessage(text: implode("\n", $lines), parse_mode: 'HTML');
@@ -110,7 +113,6 @@ class OnuSearchHandler
         return DB::table('onu_inventory')
             ->join('devices', 'devices.id', '=', 'onu_inventory.device_id')
             ->whereIn('onu_inventory.device_id', $deviceIds)
-            ->where('onu_inventory.is_present', true)
             ->where(function ($q) use ($like): void {
                 $q->whereRaw('LOWER(onu_inventory.sn) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(onu_inventory.mac) LIKE ?', [$like])
@@ -121,6 +123,7 @@ class OnuSearchHandler
                 'onu_inventory.onu_id',
                 'onu_inventory.sn',
                 'onu_inventory.mac',
+                'onu_inventory.name',
                 'onu_inventory.status',
             ])
             ->limit(25)

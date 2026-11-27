@@ -74,6 +74,6 @@ class ProfileDriver implements OltDriver
             ? $this->parserFactory->parse($rawOutput, $profileAction->parser)
             : [];
 
-        return $this->dtoMapper->map($action, $parsed, $rawOutput, $durationMs);
+        return $this->dtoMapper->map($action, $parsed, $rawOutput, $durationMs, $params);
     }
 }

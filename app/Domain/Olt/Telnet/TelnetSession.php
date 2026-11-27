@@ -47,7 +47,7 @@ class TelnetSession
         $promptPattern = $this->configString('prompt_pattern', '/(?:^|\r?\n)[^\r\n]*[>#]\s*$/');
         $authFailurePattern = $this->configString(
             'auth_failure_pattern',
-            '/(Authentication failed|Login invalid|Access denied|Bad password)/i',
+            '/(Authentication failed|Login invalid|Login incorrect|Access denied|Bad password|% Incorrect passwd)/i',
         );
 
         $this->reader->readUntil($this->client, $usernamePrompt, $loginTimeout, pagerPattern: null);
@@ -55,6 +55,12 @@ class TelnetSession
 
         $this->reader->readUntil($this->client, $passwordPrompt, $loginTimeout, pagerPattern: null);
         $this->client->writeLine($this->device->password);
+
+        $accessPrompt = $this->loginConfig['access_password_prompt'] ?? null;
+
+        if (is_string($accessPrompt) && $accessPrompt !== '') {
+            $this->performAccessVerification($accessPrompt, $loginTimeout, $authFailurePattern);
+        }
 
         try {
             $this->reader->readUntil(
@@ -123,6 +129,39 @@ class TelnetSession
     {
         $this->authenticated = false;
         $this->client->close();
+    }
+
+    private function performAccessVerification(float|string $accessPrompt, float $loginTimeout, string $authFailurePattern): void
+    {
+        $preAccessPattern = $this->loginConfig['pre_access_pattern'] ?? null;
+
+        if (is_string($preAccessPattern) && $preAccessPattern !== '') {
+            $this->reader->readUntil(
+                client: $this->client,
+                promptPattern: $preAccessPattern,
+                timeoutSeconds: $loginTimeout,
+                pagerPattern: null,
+                failFastPattern: $authFailurePattern,
+            );
+
+            if (array_key_exists('pre_access_send', $this->loginConfig) && is_string($this->loginConfig['pre_access_send'])) {
+                $this->client->writeLine($this->loginConfig['pre_access_send']);
+            }
+        }
+
+        $this->reader->readUntil(
+            client: $this->client,
+            promptPattern: (string) $accessPrompt,
+            timeoutSeconds: $loginTimeout,
+            pagerPattern: null,
+            failFastPattern: $authFailurePattern,
+        );
+
+        $accessPassword = (is_string($this->device->enable_password) && $this->device->enable_password !== '')
+            ? $this->device->enable_password
+            : $this->device->password;
+
+        $this->client->writeLine($accessPassword);
     }
 
     private function performEnable(float $loginTimeout, string $authFailurePattern): void

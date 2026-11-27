@@ -66,6 +66,12 @@ class AuthenticateTelegramUser
             return;
         }
 
+        if ((bool) Setting::get('bot.maintenance_mode', false) && $user->role !== TelegramUserRole::Admin) {
+            $this->reply($bot, '🔧 Bot is currently in maintenance mode. Please try again later.');
+
+            return;
+        }
+
         $next($bot);
     }
 

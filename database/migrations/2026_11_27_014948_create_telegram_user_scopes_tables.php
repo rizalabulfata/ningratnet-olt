@@ -26,7 +26,7 @@ return new class extends Migration
             $table->foreignId('device_group_id')->constrained('device_groups')->cascadeOnDelete();
             $table->timestamps();
 
-            $table->unique(['telegram_user_id', 'device_group_id']);
+            $table->unique(['telegram_user_id', 'device_group_id'], 'tg_user_device_group_unique');
         });
     }
 

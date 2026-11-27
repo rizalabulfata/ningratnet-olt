@@ -15,12 +15,13 @@ class DtoMapper
 {
     /**
      * @param  array<int|string, mixed>  $parsed
+     * @param  array<string, scalar|null>  $params
      */
-    public function map(ActionKey $action, array $parsed, string $rawOutput = '', int $durationMs = 0): ActionResult
+    public function map(ActionKey $action, array $parsed, string $rawOutput = '', int $durationMs = 0, array $params = []): ActionResult
     {
         return match ($action) {
             ActionKey::DeviceInfo => $this->mapDeviceInfo($parsed, $rawOutput, $durationMs),
-            ActionKey::OnuOptical => $this->mapOpticalInfo($parsed, $rawOutput, $durationMs),
+            ActionKey::OnuOptical => $this->mapOpticalInfo($parsed, $rawOutput, $durationMs, $params),
             ActionKey::PonList => $this->mapList($action, $parsed, $rawOutput, $durationMs, static fn (array $row): PonPort => PonPort::fromArray($row), 'port'),
             ActionKey::OnuList,
             ActionKey::OnuOffline,
@@ -62,11 +63,12 @@ class DtoMapper
 
     /**
      * @param  array<int|string, mixed>  $parsed
+     * @param  array<string, scalar|null>  $params
      */
-    private function mapOpticalInfo(array $parsed, string $rawOutput, int $durationMs): ActionResult
+    private function mapOpticalInfo(array $parsed, string $rawOutput, int $durationMs, array $params = []): ActionResult
     {
         /** @var array<string, mixed> $assoc */
-        $assoc = $this->firstAssociativeRow($parsed);
+        $assoc = $this->findOpticalRow($parsed, $params);
         $dto = OpticalInfo::fromArray($assoc);
 
         $partial = $dto->rxPower === null && $dto->txPower === null;
@@ -130,6 +132,31 @@ class DtoMapper
             rawOutput: $partial ? $rawOutput : null,
             durationMs: $durationMs,
         );
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $parsed
+     * @param  array<string, scalar|null>  $params
+     * @return array<string, mixed>
+     */
+    private function findOpticalRow(array $parsed, array $params): array
+    {
+        $target = isset($params['onu_id']) && is_scalar($params['onu_id']) && (string) $params['onu_id'] !== ''
+            ? (string) $params['onu_id']
+            : (isset($params['onu']) && is_scalar($params['onu']) ? (string) $params['onu'] : null);
+
+        if ($target !== null && isset($parsed[0]) && is_array($parsed[0])) {
+            foreach ($parsed as $row) {
+                if (is_array($row) && isset($row['onu']) && (string) $row['onu'] === $target) {
+                    /** @var array<string, mixed> $row */
+                    return $row;
+                }
+            }
+
+            return [];
+        }
+
+        return $this->firstAssociativeRow($parsed);
     }
 
     /**

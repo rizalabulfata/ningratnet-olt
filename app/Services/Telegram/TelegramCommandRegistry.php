@@ -24,6 +24,9 @@ class TelegramCommandRegistry
             ['command' => 'ports', 'description' => 'List switch port status'],
             ['command' => 'alarms', 'description' => 'Show active device alarms'],
             ['command' => 'onu', 'description' => 'Search ONU by SN, MAC, or name'],
+            ['command' => 'cek', 'description' => 'Check ONU status and signal by name'],
+            ['command' => 'restart', 'description' => 'Restart ONU by name'],
+            ['command' => 'list', 'description' => 'List ONUs with status and signal'],
             ['command' => 'reboot', 'description' => 'Reboot an ONU (requires confirmation)'],
             ['command' => 'raw', 'description' => 'Execute raw CLI command (Admin only)'],
         ];

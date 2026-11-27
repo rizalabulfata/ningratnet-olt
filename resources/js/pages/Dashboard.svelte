@@ -12,33 +12,235 @@
 </script>
 
 <script lang="ts">
+    import { Link, page } from '@inertiajs/svelte';
+    import Activity from '@lucide/svelte/icons/activity';
+    import Bot from '@lucide/svelte/icons/bot';
+    import Router from '@lucide/svelte/icons/router';
+    import Terminal from '@lucide/svelte/icons/terminal';
     import AppHead from '@/components/AppHead.svelte';
-    import PlaceholderPattern from '@/components/PlaceholderPattern.svelte';
+    import StatusBadge from '@/components/StatusBadge.svelte';
+    import { Button } from '@/components/ui/button';
+    import { toUrl } from '@/lib/utils';
+    import { index as auditLogsIndex } from '@/routes/audit-logs';
+    import { index as devicesIndex } from '@/routes/devices';
+    import { index as telegramUsersIndex } from '@/routes/telegram-users';
+
+    type Stats = {
+        online_devices: number;
+        total_devices: number;
+        offline_onus: number;
+        pending_bot_users: number;
+        commands_today: number;
+        commands_success_today: number;
+    };
+
+    type RecentLog = {
+        id: number;
+        device_name: string;
+        action_key: string;
+        status: string;
+        duration_ms: number;
+        created_at: string | null;
+    };
+
+    let {
+        stats,
+        recentLogs,
+    }: {
+        stats: Stats | undefined;
+        recentLogs: RecentLog[] | undefined;
+    } = $props();
+
+    const can = $derived(page.props.auth?.can);
+
+    function formatDuration(ms: number): string {
+        if (ms < 1000) return `${ms}ms`;
+        return `${(ms / 1000).toFixed(1)}s`;
+    }
+
+    function formatDate(iso: string | null): string {
+        if (!iso) return '—';
+        return new Date(iso).toLocaleString();
+    }
+
+    const successRate = $derived.by(() => {
+        if (!stats || stats.commands_today === 0) return null;
+        return Math.round((stats.commands_success_today / stats.commands_today) * 100);
+    });
 </script>
 
 <AppHead title="Dashboard" />
 
-<div class="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">
-    <div class="grid auto-rows-min gap-4 md:grid-cols-3">
-        <div
-            class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-        >
-            <PlaceholderPattern />
+<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+
+    <!-- Stat cards -->
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <!-- Online Devices -->
+        <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-medium text-muted-foreground">Online Devices</p>
+                    {#if stats}
+                        <p class="mt-1 text-3xl font-bold tabular-nums">{stats.online_devices}</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">of {stats.total_devices} active</p>
+                    {:else}
+                        <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
+                    {/if}
+                </div>
+                <div class="rounded-lg bg-emerald-500/10 p-2.5 text-emerald-600 dark:text-emerald-400">
+                    <Router class="size-5" />
+                </div>
+            </div>
         </div>
-        <div
-            class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-        >
-            <PlaceholderPattern />
+
+        <!-- Pending Bot Users -->
+        <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-medium text-muted-foreground">Pending Bot Users</p>
+                    {#if stats}
+                        <p class="mt-1 text-3xl font-bold tabular-nums">{stats.pending_bot_users}</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">awaiting approval</p>
+                    {:else}
+                        <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
+                    {/if}
+                </div>
+                <div class="rounded-lg bg-amber-500/10 p-2.5 text-amber-600 dark:text-amber-400">
+                    <Bot class="size-5" />
+                </div>
+            </div>
         </div>
-        <div
-            class="relative aspect-video overflow-hidden rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
-        >
-            <PlaceholderPattern />
+
+        <!-- Commands Today -->
+        <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-medium text-muted-foreground">Commands Today</p>
+                    {#if stats}
+                        <p class="mt-1 text-3xl font-bold tabular-nums">{stats.commands_today}</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">
+                            {#if successRate !== null}{successRate}% success rate{:else}no commands yet{/if}
+                        </p>
+                    {:else}
+                        <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
+                    {/if}
+                </div>
+                <div class="rounded-lg bg-blue-500/10 p-2.5 text-blue-600 dark:text-blue-400">
+                    <Terminal class="size-5" />
+                </div>
+            </div>
+        </div>
+
+        <!-- Offline ONUs -->
+        <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm font-medium text-muted-foreground">Offline ONUs</p>
+                    {#if stats}
+                        <p class="mt-1 text-3xl font-bold tabular-nums">{stats.offline_onus}</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">from last inventory sync</p>
+                    {:else}
+                        <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
+                    {/if}
+                </div>
+                <div class="rounded-lg bg-purple-500/10 p-2.5 text-purple-600 dark:text-purple-400">
+                    <Activity class="size-5" />
+                </div>
+            </div>
         </div>
     </div>
-    <div
-        class="relative min-h-screen flex-1 rounded-xl border border-sidebar-border/70 md:min-h-min dark:border-sidebar-border"
-    >
-        <PlaceholderPattern />
+
+    <!-- Quick actions -->
+    <div class="flex flex-wrap gap-3">
+        {#if can?.devices?.viewAny}
+            <Button asChild variant="outline" size="sm">
+                {#snippet children(props)}
+                    <Link {...props} href={toUrl(devicesIndex())}>
+                        <Router class="mr-2 size-4" />
+                        View Devices
+                    </Link>
+                {/snippet}
+            </Button>
+        {/if}
+        {#if can?.telegramUsers?.viewAny}
+            <Button asChild variant="outline" size="sm">
+                {#snippet children(props)}
+                    <Link {...props} href={toUrl(telegramUsersIndex())}>
+                        <Bot class="mr-2 size-4" />
+                        Manage Bot Users
+                        {#if stats && stats.pending_bot_users > 0}
+                            <span class="ml-1.5 inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-xs text-white">
+                                {stats.pending_bot_users}
+                            </span>
+                        {/if}
+                    </Link>
+                {/snippet}
+            </Button>
+        {/if}
+        {#if can?.logs?.viewAny}
+            <Button asChild variant="outline" size="sm">
+                {#snippet children(props)}
+                    <Link {...props} href={toUrl(auditLogsIndex())}>
+                        <Terminal class="mr-2 size-4" />
+                        Audit Logs
+                    </Link>
+                {/snippet}
+            </Button>
+        {/if}
+    </div>
+
+    <!-- Recent activity -->
+    <div class="rounded-xl border border-border bg-card shadow-sm">
+        <div class="border-b border-border px-5 py-4">
+            <h2 class="text-sm font-semibold">Recent Commands</h2>
+        </div>
+
+        {#if recentLogs === undefined}
+            <div class="divide-y divide-border">
+                {#each Array(5) as _, i (i)}
+                    <div class="flex items-center gap-4 px-5 py-3">
+                        <div class="h-4 w-32 animate-pulse rounded bg-muted"></div>
+                        <div class="h-4 w-20 animate-pulse rounded bg-muted"></div>
+                        <div class="ml-auto h-4 w-16 animate-pulse rounded bg-muted"></div>
+                    </div>
+                {/each}
+            </div>
+        {:else if recentLogs.length === 0}
+            <div class="flex flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
+                <Terminal class="size-8 opacity-30" />
+                <p class="text-sm">No commands executed yet.</p>
+            </div>
+        {:else}
+            <div class="divide-y divide-border overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="text-xs font-medium text-muted-foreground">
+                            <th class="px-5 py-2 text-left">Device</th>
+                            <th class="px-5 py-2 text-left">Action</th>
+                            <th class="px-5 py-2 text-left">Status</th>
+                            <th class="px-5 py-2 text-right">Duration</th>
+                            <th class="px-5 py-2 text-right">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border">
+                        {#each recentLogs as log (log.id)}
+                            <tr class="hover:bg-muted/30 transition-colors">
+                                <td class="px-5 py-2.5 font-medium">{log.device_name}</td>
+                                <td class="px-5 py-2.5 font-mono text-xs text-muted-foreground">{log.action_key}</td>
+                                <td class="px-5 py-2.5">
+                                    <StatusBadge status={log.status} />
+                                </td>
+                                <td class="px-5 py-2.5 text-right tabular-nums text-muted-foreground">
+                                    {formatDuration(log.duration_ms)}
+                                </td>
+                                <td class="whitespace-nowrap px-5 py-2.5 text-right text-muted-foreground">
+                                    {formatDate(log.created_at)}
+                                </td>
+                            </tr>
+                        {/each}
+                    </tbody>
+                </table>
+            </div>
+        {/if}
     </div>
 </div>

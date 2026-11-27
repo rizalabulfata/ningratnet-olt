@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BotSettingController;
 use App\Http\Controllers\CommandProfileController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceConnectionTestController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceGroupController;
@@ -20,7 +23,7 @@ Route::post('telegram/webhook', TelegramWebhookController::class)
     ->name('telegram.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::get('devices', [DeviceController::class, 'index'])
         ->middleware('can:devices.viewAny')
@@ -138,13 +141,25 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:telegram-users.update')
         ->name('telegram-users.update');
 
-    Route::inertia('audit-logs', 'audit-logs/Index')
+    Route::get('audit-logs', [AuditLogController::class, 'index'])
         ->middleware('can:logs.viewAny')
         ->name('audit-logs.index');
 
-    Route::inertia('bot-settings', 'bot-settings/Index')
+    Route::get('audit-logs/export', [AuditLogController::class, 'export'])
+        ->middleware('can:logs.export')
+        ->name('audit-logs.export');
+
+    Route::get('bot-settings', [BotSettingController::class, 'index'])
         ->middleware('can:settings.viewAny')
         ->name('bot-settings.index');
+
+    Route::put('bot-settings', [BotSettingController::class, 'update'])
+        ->middleware('can:settings.update')
+        ->name('bot-settings.update');
+
+    Route::post('bot-settings/test-webhook', [BotSettingController::class, 'testWebhook'])
+        ->middleware('can:settings.viewAny')
+        ->name('bot-settings.test-webhook');
 
     Route::get('quick-search', QuickSearchController::class)
         ->middleware('can:devices.viewAny')

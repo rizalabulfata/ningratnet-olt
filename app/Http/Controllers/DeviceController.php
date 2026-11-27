@@ -117,7 +117,7 @@ class DeviceController extends Controller
 
     public function show(Request $request, Device $device, ActionService $actionService): Response
     {
-        $device->load(['group:id,name', 'commandProfile:id,name']);
+        $device->load(['group:id,name', 'commandProfile']);
 
         $recentLogs = CommandLog::query()
             ->where('device_id', $device->id)

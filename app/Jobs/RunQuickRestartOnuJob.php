@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\ActionNotSupportedException;
+use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
+use App\Models\OnuInventory;
+use App\Models\Setting;
+use App\Models\TelegramUser;
+use App\Services\Telegram\TelegramAccessGuard;
+use App\Telegram\Formatters\OnuRestartFormatter;
+use App\Telegram\Keyboards\CallbackData;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
+use SergiX44\Nutgram\Nutgram;
+use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
+use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
+use Throwable;
+
+class RunQuickRestartOnuJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 1;
+
+    public int $timeout = 30;
+
+    public function __construct(
+        public readonly int $chatId,
+        public readonly int $messageId,
+        public readonly int $telegramUserId,
+        public readonly int $inventoryId,
+    ) {
+        $this->onQueue('telnet');
+    }
+
+    public function handle(
+        ActionService $actionService,
+        TelegramAccessGuard $guard,
+        OnuRestartFormatter $formatter,
+        Nutgram $bot,
+    ): void {
+        $locale = (string) Setting::get('bot.language', 'id');
+        $user = TelegramUser::query()->find($this->telegramUserId);
+        $inventory = OnuInventory::query()->with('device')->find($this->inventoryId);
+
+        if ($user === null || $inventory === null || $inventory->device === null) {
+            return;
+        }
+
+        $device = $inventory->device;
+
+        try {
+            $guard->authorize($user, $device, ActionKey::OnuReboot);
+        } catch (Throwable) {
+            $bot->editMessageText(
+                text: __('bot.errors.no_permission', locale: $locale),
+                chat_id: $this->chatId,
+                message_id: $this->messageId,
+            );
+
+            return;
+        }
+
+        $params = $this->buildOnuParams($inventory);
+        $succeeded = false;
+        $reason = '';
+
+        try {
+            $actionService->run($device, ActionKey::OnuReboot, $params, $user, true);
+            $succeeded = true;
+
+            $cooldown = max(0, (int) Setting::get('bot.restart_cooldown_seconds', 60));
+
+            if ($cooldown > 0) {
+                Cache::put("tg:restart_cd:{$inventory->id}", time() + $cooldown, $cooldown);
+            }
+        } catch (ActionNotSupportedException) {
+            $reason = __('bot.errors.unsupported', locale: $locale);
+        } catch (TelnetTimeoutException) {
+            $reason = __('bot.errors.telnet_timeout', locale: $locale);
+        } catch (TelnetConnectionException|CircuitBreakerOpenException) {
+            $reason = __('bot.errors.olt_unreachable', locale: $locale);
+        } catch (Throwable $e) {
+            $reason = $e->getMessage();
+        }
+
+        $text = $succeeded
+            ? $formatter->formatSuccess($inventory, $locale)
+            : $formatter->formatFailure($inventory, $reason, $locale);
+
+        $keyboard = InlineKeyboardMarkup::make()->addRow(
+            InlineKeyboardButton::make(
+                text: __('bot.buttons.check_status', locale: $locale),
+                callback_data: CallbackData::encode('qcr', (string) $user->id, (string) $inventory->id),
+            ),
+        );
+
+        $bot->editMessageText(
+            text: mb_substr($text, 0, 4096),
+            chat_id: $this->chatId,
+            message_id: $this->messageId,
+            reply_markup: $keyboard,
+        );
+
+        $notifyGroupId = trim((string) Setting::get('bot.restart_notify_group_id', ''));
+
+        if ($notifyGroupId !== '') {
+            $statusText = $succeeded
+                ? __('bot.statuses.restart_success', locale: $locale)
+                : __('bot.statuses.restart_failed', locale: $locale);
+
+            $notifyText = __('bot.messages.restart_notify', [
+                'actor' => $user->name,
+                'device' => $device->name,
+                'port' => $inventory->onu_id,
+                'name' => $inventory->name ?: 'NA',
+                'status' => $statusText,
+            ], $locale);
+
+            try {
+                $bot->sendMessage(text: $notifyText, chat_id: $notifyGroupId);
+            } catch (Throwable) {
+                // Non-critical notification failure
+            }
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function buildOnuParams(OnuInventory $inventory): array
+    {
+        $onuId = $inventory->onu_id;
+        $port = $inventory->pon_port ?? '';
+        $onuNum = $onuId;
+
+        if (str_contains($onuId, ':')) {
+            [$parsedPort, $parsedNum] = explode(':', $onuId, 2);
+            $port = $port !== '' ? $port : $parsedPort;
+            $onuNum = $parsedNum;
+        }
+
+        return [
+            'port' => $port,
+            'onu' => $onuNum,
+            'onu_id' => $onuId,
+        ];
+    }
+}
