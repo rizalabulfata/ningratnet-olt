@@ -84,6 +84,7 @@ test('ActionService coalesces concurrent identical calls to a single driver exec
     config()->set('cache.default', 'redis');
     Cache::forgetDriver();
     Redis::purge();
+    Cache::flush();
 
     $profile = CommandProfile::factory()->create();
     ProfileAction::factory()->create([

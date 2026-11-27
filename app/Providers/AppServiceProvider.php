@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\CommandLog;
+use App\Models\CommandProfile;
+use App\Models\Device;
+use App\Models\Setting;
+use App\Models\TelegramUser;
 use App\Policies\CommandLogPolicy;
 use App\Policies\CommandProfilePolicy;
 use App\Policies\DevicePolicy;
@@ -35,6 +40,12 @@ class AppServiceProvider extends ServiceProvider
 
     protected function registerGates(): void
     {
+        Gate::policy(Device::class, DevicePolicy::class);
+        Gate::policy(CommandProfile::class, CommandProfilePolicy::class);
+        Gate::policy(TelegramUser::class, TelegramUserPolicy::class);
+        Gate::policy(CommandLog::class, CommandLogPolicy::class);
+        Gate::policy(Setting::class, SettingPolicy::class);
+
         Gate::define('devices.viewAny', [DevicePolicy::class, 'viewAny']);
         Gate::define('devices.view', [DevicePolicy::class, 'view']);
         Gate::define('devices.create', [DevicePolicy::class, 'create']);

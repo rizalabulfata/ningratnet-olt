@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\UserRole;
+use App\Models\CommandProfile;
 use App\Models\User;
 
 class CommandProfilePolicy
@@ -27,8 +28,12 @@ class CommandProfilePolicy
         return $user->hasRole(UserRole::SuperAdmin, UserRole::Operator);
     }
 
-    public function delete(User $user): bool
+    public function delete(User $user, ?CommandProfile $profile = null): bool
     {
+        if ($profile !== null && $profile->is_system) {
+            return false;
+        }
+
         return $user->isSuperAdmin();
     }
 }

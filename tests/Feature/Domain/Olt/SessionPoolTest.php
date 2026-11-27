@@ -107,6 +107,7 @@ test('SessionPool enforces max_sessions=1 sequentially across concurrent process
     config()->set('cache.default', 'redis');
     Cache::forgetDriver();
     Redis::purge();
+    Cache::flush();
 
     $server = (new FakeTelnetServer)
         ->acceptMultiple()
