@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Domain\Olt\Actions;
+
+use App\Domain\Olt\Telnet\CircuitBreaker;
+use App\Domain\Olt\Telnet\TelnetSession;
+use App\Models\Device;
+use Throwable;
+
+class TestDeviceConnection
+{
+    public function __construct(
+        private readonly CircuitBreaker $circuitBreaker = new CircuitBreaker,
+    ) {}
+
+    /**
+     * @return array{success: bool, message: string, latency_ms: int}
+     */
+    public function execute(Device $device): array
+    {
+        $start = hrtime(true);
+        $profile = $device->commandProfile;
+
+        /** @var array<string, mixed> $loginConfig */
+        $loginConfig = is_array($profile?->login) ? $profile->login : [];
+
+        $timeouts = [
+            'connect' => 3.0,
+            'login' => 5.0,
+            'command' => 5.0,
+        ];
+
+        $session = new TelnetSession($device, $loginConfig, $timeouts);
+
+        try {
+            $session->connect();
+            $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
+            $this->circuitBreaker->recordSuccess($device);
+
+            return [
+                'success' => true,
+                'message' => 'Connection and authentication succeeded.',
+                'latency_ms' => $latencyMs,
+            ];
+        } catch (Throwable $e) {
+            $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
+
+            return [
+                'success' => false,
+                'message' => $this->sanitizeMessage($e->getMessage(), $device),
+                'latency_ms' => $latencyMs,
+            ];
+        } finally {
+            $session->close();
+        }
+    }
+
+    private function sanitizeMessage(string $message, Device $device): string
+    {
+        $secrets = array_filter([
+            $device->password,
+            $device->enable_password,
+        ], static fn (?string $secret): bool => is_string($secret) && $secret !== '');
+
+        if ($secrets === []) {
+            return $message;
+        }
+
+        return str_replace($secrets, '[REDACTED]', $message);
+    }
+}

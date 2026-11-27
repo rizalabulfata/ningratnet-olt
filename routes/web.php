@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DeviceConnectionTestController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -10,6 +11,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('devices', 'devices/Index')
         ->middleware('can:devices.viewAny')
         ->name('devices.index');
+
+    Route::post('devices/{device}/test-connection', DeviceConnectionTestController::class)
+        ->middleware('can:devices.testConnection')
+        ->name('devices.test-connection');
 
     Route::inertia('command-profiles', 'profiles/Index')
         ->middleware('can:profiles.viewAny')

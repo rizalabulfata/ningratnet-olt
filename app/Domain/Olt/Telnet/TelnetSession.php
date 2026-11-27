@@ -62,7 +62,7 @@ class TelnetSession
                 promptPattern: $promptPattern,
                 timeoutSeconds: $loginTimeout,
                 pagerPattern: null,
-                errorPattern: $authFailurePattern,
+                failFastPattern: $authFailurePattern,
             );
         } catch (TelnetCommandErrorException $e) {
             $this->close();
@@ -141,7 +141,7 @@ class TelnetSession
                 promptPattern: $privilegedPrompt,
                 timeoutSeconds: $loginTimeout,
                 pagerPattern: null,
-                errorPattern: $authFailurePattern,
+                failFastPattern: $authFailurePattern,
             );
         } catch (TelnetCommandErrorException $e) {
             $this->close();

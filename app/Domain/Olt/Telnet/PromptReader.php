@@ -18,11 +18,18 @@ class PromptReader
         string $pagerContinue = ' ',
         ?string $errorPattern = null,
         ?string $sentCommand = null,
+        ?string $failFastPattern = null,
     ): string {
         $buffer = '';
         $deadline = microtime(true) + $timeoutSeconds;
 
         while (true) {
+            if ($failFastPattern !== null && $failFastPattern !== '' && preg_match($failFastPattern, $buffer) === 1) {
+                throw new TelnetCommandErrorException(
+                    'Device returned an error response.',
+                    trim($buffer),
+                );
+            }
             if (preg_match($promptPattern, $buffer, $matches, PREG_OFFSET_CAPTURE) === 1) {
                 $output = substr($buffer, 0, $matches[0][1]);
                 $output = $this->stripEchoedCommand($output, $sentCommand);
