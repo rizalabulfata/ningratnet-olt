@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\DeviceConnectionTestController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\DeviceGroupController;
+use App\Http\Controllers\DeviceImportController;
 use App\Http\Controllers\QuickSearchController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
@@ -47,6 +49,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('devices/bulk-status', [DeviceController::class, 'bulkStatus'])
         ->middleware('can:devices.update')
         ->name('devices.bulk-status');
+
+    Route::post('devices/import/preview', [DeviceImportController::class, 'preview'])
+        ->middleware('can:devices.create')
+        ->name('devices.import.preview');
+
+    Route::post('devices/import/commit', [DeviceImportController::class, 'commit'])
+        ->middleware('can:devices.create')
+        ->name('devices.import.commit');
+
+    Route::post('device-groups', [DeviceGroupController::class, 'store'])
+        ->middleware('can:devices.create')
+        ->name('device-groups.store');
+
+    Route::put('device-groups/{group}', [DeviceGroupController::class, 'update'])
+        ->middleware('can:devices.update')
+        ->name('device-groups.update');
+
+    Route::delete('device-groups/{group}', [DeviceGroupController::class, 'destroy'])
+        ->middleware('can:devices.delete')
+        ->name('device-groups.destroy');
 
     Route::post('devices/{device}/test-connection', DeviceConnectionTestController::class)
         ->middleware('can:devices.testConnection')

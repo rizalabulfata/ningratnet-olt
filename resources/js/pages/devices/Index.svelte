@@ -13,18 +13,40 @@
 
 <script lang="ts">
     import { Link, page, router } from '@inertiajs/svelte';
+    import FolderPlus from '@lucide/svelte/icons/folder-plus';
     import Plus from '@lucide/svelte/icons/plus';
+    import Trash2 from '@lucide/svelte/icons/trash-2';
+    import Upload from '@lucide/svelte/icons/upload';
     import AppHead from '@/components/AppHead.svelte';
     import DataTable from '@/components/DataTable.svelte';
     import PageHeader from '@/components/PageHeader.svelte';
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Button } from '@/components/ui/button';
     import { Checkbox } from '@/components/ui/checkbox';
+    import {
+        Dialog,
+        DialogContent,
+        DialogDescription,
+        DialogTitle,
+    } from '@/components/ui/dialog';
+    import { Input } from '@/components/ui/input';
+    import { Label } from '@/components/ui/label';
     import type { ColumnDef, PaginatedMeta, SortDirection } from '@/lib/table';
     import { buildTableQuery, hasActiveFilters } from '@/lib/table';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
-    import { bulkStatus as devicesBulkStatus, index as devicesRoute } from '@/routes/devices';
+    import {
+        destroy as deviceGroupsDestroy,
+        store as deviceGroupsStore,
+    } from '@/routes/device-groups';
+    import {
+        bulkStatus as devicesBulkStatus,
+        index as devicesRoute,
+    } from '@/routes/devices';
+    import {
+        commit as devicesImportCommit,
+        preview as devicesImportPreview,
+    } from '@/routes/devices/import';
 
     type DeviceRow = {
         id: number;
@@ -78,6 +100,25 @@
     let typeFilter = $state('');
     let loading = $state(false);
     let selectedIds = $state<number[]>([]);
+    let groupsOpen = $state(false);
+    let newGroupName = $state('');
+    let importOpen = $state(false);
+    let csvText = $state(
+        'name,host,port,type,vendor,username,password,group,max_sessions\n',
+    );
+    let previewLoading = $state(false);
+    let previewData = $state<{
+        rows: Array<{
+            row: number;
+            name: string;
+            host: string;
+            port: number;
+            valid: boolean;
+            errors: string[];
+        }>;
+        errors: Array<{ row: number; errors: string[] }>;
+        valid_count: number;
+    } | null>(null);
 
     $effect(() => {
         search = queryFilters.search ?? '';
@@ -170,6 +211,74 @@
         );
     }
 
+    function createGroup(e: SubmitEvent) {
+        e.preventDefault();
+        if (newGroupName.trim() === '') {
+            return;
+        }
+        router.post(
+            toUrl(deviceGroupsStore()),
+            { name: newGroupName.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    newGroupName = '';
+                    notify.success('Group created.');
+                },
+                onError: () => notify.error('Failed to create group.'),
+            },
+        );
+    }
+
+    function deleteGroup(id: number) {
+        router.delete(toUrl(deviceGroupsDestroy(id)), {
+            preserveScroll: true,
+            onSuccess: () => notify.success('Group deleted.'),
+        });
+    }
+
+    async function previewCsv() {
+        previewLoading = true;
+        try {
+            const csrf =
+                document
+                    .querySelector('meta[name="csrf-token"]')
+                    ?.getAttribute('content') ?? '';
+            const res = await fetch(toUrl(devicesImportPreview()), {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ csv: csvText }),
+            });
+            if (res.ok) {
+                previewData = await res.json();
+            } else {
+                notify.error('Failed to preview CSV.');
+            }
+        } finally {
+            previewLoading = false;
+        }
+    }
+
+    function commitCsv() {
+        router.post(
+            toUrl(devicesImportCommit()),
+            { csv: csvText },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    importOpen = false;
+                    previewData = null;
+                    notify.success('Devices imported.');
+                },
+                onError: () => notify.error('Fix CSV errors before importing.'),
+            },
+        );
+    }
+
     const activeFilters = $derived(
         hasActiveFilters({
             search,
@@ -210,6 +319,24 @@
                 </Button>
             {/if}
             {#if can?.devices.create}
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onclick={() => (groupsOpen = true)}
+                >
+                    <FolderPlus class="mr-1.5 size-4" />
+                    Groups
+                </Button>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onclick={() => (importOpen = true)}
+                >
+                    <Upload class="mr-1.5 size-4" />
+                    Import CSV
+                </Button>
                 <Button asChild size="sm">
                     {#snippet children(props)}
                         <Link {...props} href={`${toUrl(devicesRoute())}/create`}>
@@ -331,3 +458,101 @@
         {/snippet}
     </DataTable>
 </div>
+
+<Dialog bind:open={groupsOpen}>
+    <DialogContent class="sm:max-w-md">
+        <div class="flex flex-col gap-1.5">
+            <DialogTitle>Device Groups</DialogTitle>
+            <DialogDescription>
+                Organize devices by POP or region for scoped Telegram access.
+            </DialogDescription>
+        </div>
+
+        <form onsubmit={createGroup} class="mt-2 flex gap-2">
+            <Input
+                bind:value={newGroupName}
+                placeholder="New group name"
+                aria-label="New group name"
+            />
+            <Button type="submit" size="sm">Add</Button>
+        </form>
+
+        <div class="mt-3 max-h-60 divide-y divide-border overflow-y-auto">
+            {#if groups.length === 0}
+                <p class="py-4 text-center text-sm text-muted-foreground">
+                    No groups yet.
+                </p>
+            {:else}
+                {#each groups as g (g.id)}
+                    <div class="flex items-center justify-between py-2 text-sm">
+                        <span>{g.name}</span>
+                        {#if can?.devices.delete}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onclick={() => deleteGroup(g.id)}
+                                aria-label={`Delete ${g.name}`}
+                            >
+                                <Trash2 class="size-4 text-destructive" />
+                            </Button>
+                        {/if}
+                    </div>
+                {/each}
+            {/if}
+        </div>
+    </DialogContent>
+</Dialog>
+
+<Dialog bind:open={importOpen}>
+    <DialogContent class="sm:max-w-2xl">
+        <div class="flex flex-col gap-1.5">
+            <DialogTitle>Import Devices from CSV</DialogTitle>
+            <DialogDescription>
+                Paste CSV rows and preview validation before committing.
+            </DialogDescription>
+        </div>
+
+        <div class="grid gap-3">
+            <Label for="csv-import-input">CSV Content</Label>
+            <textarea
+                id="csv-import-input"
+                bind:value={csvText}
+                rows={6}
+                class="w-full rounded-md border border-input bg-background p-2.5 font-mono text-xs"
+            ></textarea>
+
+            <div class="flex justify-end gap-2">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={previewLoading}
+                    onclick={previewCsv}
+                >
+                    {previewLoading ? 'Validating…' : 'Preview'}
+                </Button>
+                {#if previewData && previewData.errors.length === 0 && previewData.valid_count > 0}
+                    <Button type="button" size="sm" onclick={commitCsv}>
+                        Import {previewData.valid_count} Device(s)
+                    </Button>
+                {/if}
+            </div>
+
+            {#if previewData}
+                <div class="max-h-52 overflow-y-auto rounded-md border border-border p-2 text-xs">
+                    {#each previewData.rows as r (r.row)}
+                        <div class="flex items-center justify-between border-b border-border py-1.5 last:border-0">
+                            <span>Row {r.row}: {r.name} ({r.host}:{r.port})</span>
+                            {#if r.valid}
+                                <StatusBadge status="success" label="Valid" />
+                            {:else}
+                                <span class="text-destructive">{r.errors.join(', ')}</span>
+                            {/if}
+                        </div>
+                    {/each}
+                </div>
+            {/if}
+        </div>
+    </DialogContent>
+</Dialog>
