@@ -89,4 +89,12 @@ class Device extends Model
     {
         return $this->belongsTo(DeviceGroup::class, 'group_id');
     }
+
+    /**
+     * @return BelongsTo<CommandProfile, $this>
+     */
+    public function commandProfile(): BelongsTo
+    {
+        return $this->belongsTo(CommandProfile::class, 'command_profile_id');
+    }
 }
