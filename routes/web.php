@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DeviceConnectionTestController;
+use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\QuickSearchController;
 use App\Http\Controllers\TelegramWebhookController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
@@ -15,9 +16,13 @@ Route::post('telegram/webhook', TelegramWebhookController::class)
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');
 
-    Route::inertia('devices', 'devices/Index')
+    Route::get('devices', [DeviceController::class, 'index'])
         ->middleware('can:devices.viewAny')
         ->name('devices.index');
+
+    Route::post('devices/bulk-status', [DeviceController::class, 'bulkStatus'])
+        ->middleware('can:devices.update')
+        ->name('devices.bulk-status');
 
     Route::post('devices/{device}/test-connection', DeviceConnectionTestController::class)
         ->middleware('can:devices.testConnection')
