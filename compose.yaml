@@ -6,156 +6,41 @@ services:
     command: ["${ZEROTIER_NETWORK_ID:-272f5eae16409d20}"]
     cap_add:
       - NET_ADMIN
-      - SYS_ADMIN
     devices:
       - /dev/net/tun:/dev/net/tun
     volumes:
       - zerotier_data:/var/lib/zerotier-one
     ports:
-      - "127.0.0.1:${APP_PORT:-32000}:80"
-    networks:
-      - ningrat
+      - "127.0.0.1:32072:32072"
+      - "127.0.0.1:32073:32073"
+      - "127.0.0.1:32074:32074"
+      - "127.0.0.1:32075:32075"
+      - "127.0.0.1:32076:32076"
+      - "127.0.0.1:32077:32077"
     healthcheck:
       test: ["CMD-SHELL", "zerotier-cli info | grep -q ONLINE"]
       interval: 15s
       timeout: 5s
       retries: 10
 
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: production
-    image: ningrat-olt:latest
-    container_name: ningrat-app
+  socat:
+    image: alpine/socat:latest
+    container_name: ningrat-socat
     restart: unless-stopped
     network_mode: "service:zerotier"
-    env_file:
-      - .env
-    environment:
-      CONTAINER_ROLE: app
-      DB_CONNECTION: mysql
-      DB_HOST: mysql
-      DB_PORT: 3306
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    volumes:
-      - app_storage:/var/www/html/storage
-      - app_public:/var/www/html/public
     depends_on:
       zerotier:
         condition: service_healthy
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  nginx:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: nginx
-    image: ningrat-olt-nginx:latest
-    container_name: ningrat-nginx
-    restart: unless-stopped
-    network_mode: "service:zerotier"
-    volumes:
-      - app_public:/var/www/html/public:ro
-    depends_on:
-      - zerotier
-      - app
-
-  horizon:
-    image: ningrat-olt:latest
-    container_name: ningrat-horizon
-    restart: unless-stopped
-    network_mode: "service:zerotier"
-    env_file:
-      - .env
-    environment:
-      CONTAINER_ROLE: horizon
-      DB_CONNECTION: mysql
-      DB_HOST: mysql
-      DB_PORT: 3306
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    volumes:
-      - app_storage:/var/www/html/storage
-      - app_public:/var/www/html/public
-    depends_on:
-      zerotier:
-        condition: service_healthy
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  scheduler:
-    image: ningrat-olt:latest
-    container_name: ningrat-scheduler
-    restart: unless-stopped
-    network_mode: "service:zerotier"
-    env_file:
-      - .env
-    environment:
-      CONTAINER_ROLE: scheduler
-      DB_CONNECTION: mysql
-      DB_HOST: mysql
-      DB_PORT: 3306
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    volumes:
-      - app_storage:/var/www/html/storage
-      - app_public:/var/www/html/public
-    depends_on:
-      zerotier:
-        condition: service_healthy
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  mysql:
-    image: mysql:8.4
-    container_name: ningrat-mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_DATABASE: "${DB_DATABASE:-ningrat_olt}"
-      MYSQL_USER: "${DB_USERNAME:-ningrat}"
-      MYSQL_PASSWORD: "${DB_PASSWORD:-secret}"
-      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:-rootsecret}"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    networks:
-      - ningrat
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootsecret}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-  redis:
-    image: redis:7-alpine
-    container_name: ningrat-redis
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - redis_data:/data
-    networks:
-      - ningrat
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        socat TCP-LISTEN:32072,fork,reuseaddr TCP:10.20.30.2:23 &
+        socat TCP-LISTEN:32073,fork,reuseaddr TCP:10.20.30.3:23 &
+        socat TCP-LISTEN:32074,fork,reuseaddr TCP:10.20.30.4:23 &
+        socat TCP-LISTEN:32075,fork,reuseaddr TCP:10.20.30.5:23 &
+        socat TCP-LISTEN:32076,fork,reuseaddr TCP:10.20.30.6:23 &
+        socat TCP-LISTEN:32077,fork,reuseaddr TCP:10.20.30.7:23 &
+        wait
 
 volumes:
   zerotier_data:
-  mysql_data:
-  redis_data:
-  app_storage:
-  app_public:
-
-networks:
-  ningrat:
-    driver: bridge
