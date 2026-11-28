@@ -25,6 +25,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: production
     image: ningrat-olt:latest
     container_name: ningrat-app
     restart: unless-stopped
@@ -50,12 +51,15 @@ services:
         condition: service_healthy
 
   nginx:
-    image: nginx:1.27-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: nginx
+    image: ningrat-olt-nginx:latest
     container_name: ningrat-nginx
     restart: unless-stopped
     network_mode: "service:zerotier"
     volumes:
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - app_public:/var/www/html/public:ro
     depends_on:
       - zerotier

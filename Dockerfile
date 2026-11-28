@@ -58,3 +58,6 @@ RUN chmod +x /usr/local/bin/entrypoint.sh \
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["php-fpm"]
+
+FROM nginx:1.27-alpine AS nginx
+COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
