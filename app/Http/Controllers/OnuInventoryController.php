@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\DeviceType;
+use App\Jobs\SyncOnuInventoryJob;
+use App\Models\Device;
+use App\Models\OnuInventory;
+use App\Models\Setting;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class OnuInventoryController extends Controller
+{
+    /** @var array<int, string> */
+    private const array ONLINE_STATUSES = ['up', 'online', 'normal', 'working', 'activated'];
+
+    /** @var array<int, string> */
+    private const array OFFLINE_STATUSES = ['down', 'offline', 'los', 'dyinggasp', 'dying_gasp', 'deregistered'];
+
+    public function index(Request $request): Response
+    {
+        $search = trim((string) $request->query('search', ''));
+        $deviceId = $request->query('device_id');
+        $ponPort = trim((string) $request->query('pon_port', ''));
+        $status = (string) $request->query('status', '');
+        $signal = (string) $request->query('signal', '');
+
+        $allowedSorts = ['onu_id', 'name', 'status', 'rx_power', 'tx_power', 'distance', 'synced_at'];
+        $sort = in_array((string) $request->query('sort'), $allowedSorts, true)
+            ? (string) $request->query('sort')
+            : 'onu_id';
+        $direction = $request->query('direction') === 'desc' ? 'desc' : 'asc';
+
+        $rxThreshold = (float) Setting::get('bot.rx_warn_threshold_dbm', -27);
+
+        $baseQuery = $this->filteredQuery($search, $deviceId, $ponPort, $status, $signal, $rxThreshold);
+
+        $onus = (clone $baseQuery)
+            ->with(['device:id,name,host'])
+            ->orderBy($sort, $direction)
+            ->paginate(25)
+            ->withQueryString()
+            ->through(static fn (OnuInventory $onu): array => [
+                'id' => $onu->id,
+                'device' => $onu->device !== null
+                    ? ['id' => $onu->device->id, 'name' => $onu->device->name, 'host' => $onu->device->host]
+                    : null,
+                'onu_id' => $onu->onu_id,
+                'pon_port' => $onu->pon_port,
+                'sn' => $onu->sn,
+                'mac' => $onu->mac,
+                'name' => $onu->name,
+                'status' => $onu->status,
+                'rx_power' => $onu->rx_power,
+                'tx_power' => $onu->tx_power,
+                'distance' => $onu->distance,
+                'reason' => $onu->reason,
+                'synced_at' => $onu->synced_at?->toIso8601String(),
+            ]);
+
+        $statsQuery = OnuInventory::query()
+            ->when($deviceId !== null && $deviceId !== '', static fn ($q) => $q->where('device_id', (int) $deviceId));
+
+        $totalCount = (clone $statsQuery)->count();
+        $onlineCount = (clone $statsQuery)->whereIn(DB::raw('LOWER(status)'), self::ONLINE_STATUSES)->count();
+        $offlineCount = (clone $statsQuery)->whereIn(DB::raw('LOWER(status)'), self::OFFLINE_STATUSES)->count();
+        $weakCount = (clone $statsQuery)
+            ->whereNotNull('rx_power')
+            ->where('rx_power', '<', $rxThreshold)
+            ->where('rx_power', '>=', -40)
+            ->count();
+
+        $olts = Device::query()
+            ->where('type', DeviceType::Olt->value)
+            ->withCount('onuInventories')
+            ->orderBy('name')
+            ->get(['id', 'name', 'host', 'is_active', 'last_synced_at'])
+            ->map(static fn (Device $d): array => [
+                'id' => $d->id,
+                'name' => $d->name,
+                'host' => $d->host,
+                'is_active' => $d->is_active,
+                'last_synced_at' => $d->last_synced_at?->toIso8601String(),
+                'onu_count' => (int) $d->onu_inventories_count,
+            ])
+            ->all();
+
+        $ponPorts = OnuInventory::query()
+            ->when($deviceId !== null && $deviceId !== '', static fn ($q) => $q->where('device_id', (int) $deviceId))
+            ->whereNotNull('pon_port')
+            ->distinct()
+            ->orderBy('pon_port')
+            ->pluck('pon_port')
+            ->values()
+            ->all();
+
+        return Inertia::render('onu-inventory/Index', [
+            'onus' => $onus,
+            'olts' => $olts,
+            'ponPorts' => $ponPorts,
+            'rxThreshold' => $rxThreshold,
+            'stats' => [
+                'total' => $totalCount,
+                'online' => $onlineCount,
+                'offline' => $offlineCount,
+                'weak' => $weakCount,
+            ],
+            'filters' => [
+                'search' => $search,
+                'device_id' => $deviceId !== null ? (string) $deviceId : '',
+                'pon_port' => $ponPort,
+                'status' => $status,
+                'signal' => $signal,
+                'sort' => $sort,
+                'direction' => $direction,
+            ],
+        ]);
+    }
+
+    public function sync(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'device_id' => ['nullable', 'integer', 'exists:devices,id'],
+        ]);
+
+        $deviceId = isset($validated['device_id']) ? (int) $validated['device_id'] : null;
+
+        SyncOnuInventoryJob::dispatch($deviceId);
+
+        if ($deviceId !== null) {
+            $device = Device::query()->find($deviceId, ['id', 'name']);
+
+            return back()->with('success', "ONU inventory sync queued for '{$device?->name}'.");
+        }
+
+        return back()->with('success', 'ONU inventory sync queued for all active OLTs.');
+    }
+
+    public function export(Request $request): HttpResponse
+    {
+        $search = trim((string) $request->query('search', ''));
+        $deviceId = $request->query('device_id');
+        $ponPort = trim((string) $request->query('pon_port', ''));
+        $status = (string) $request->query('status', '');
+        $signal = (string) $request->query('signal', '');
+        $rxThreshold = (float) Setting::get('bot.rx_warn_threshold_dbm', -27);
+
+        $rows = $this->filteredQuery($search, $deviceId, $ponPort, $status, $signal, $rxThreshold)
+            ->with(['device:id,name'])
+            ->orderBy('device_id')
+            ->orderBy('onu_id')
+            ->limit(10000)
+            ->get();
+
+        $handle = fopen('php://temp', 'r+');
+        fputcsv($handle, ['OLT', 'PON Port', 'ONU ID', 'Name', 'MAC', 'SN', 'Status', 'Rx Power (dBm)', 'Tx Power (dBm)', 'Distance (m)', 'Reason', 'Synced At']);
+
+        foreach ($rows as $row) {
+            fputcsv($handle, [
+                $row->device?->name ?? '',
+                $row->pon_port ?? '',
+                $row->onu_id,
+                $row->name ?? '',
+                $row->mac ?? '',
+                $row->sn ?? '',
+                $row->status ?? '',
+                $row->rx_power !== null ? (string) $row->rx_power : '',
+                $row->tx_power !== null ? (string) $row->tx_power : '',
+                $row->distance !== null ? (string) $row->distance : '',
+                $row->reason ?? '',
+                $row->synced_at?->toIso8601String() ?? '',
+            ]);
+        }
+
+        rewind($handle);
+        $csv = (string) stream_get_contents($handle);
+        fclose($handle);
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="onu-inventory.csv"',
+        ]);
+    }
+
+    /**
+     * @return Builder<OnuInventory>
+     */
+    private function filteredQuery(
+        string $search,
+        mixed $deviceId,
+        string $ponPort,
+        string $status,
+        string $signal,
+        float $rxThreshold,
+    ): Builder {
+        return OnuInventory::query()
+            ->when($search !== '', static function (Builder $query) use ($search): void {
+                $like = '%'.mb_strtolower($search).'%';
+                $query->where(static function (Builder $inner) use ($like): void {
+                    $inner->where('name_normalized', 'like', $like)
+                        ->orWhereRaw('LOWER(onu_id) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(mac) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(sn) LIKE ?', [$like])
+                        ->orWhereHas('device', static fn (Builder $d) => $d->whereRaw('LOWER(name) LIKE ?', [$like]));
+                });
+            })
+            ->when($deviceId !== null && $deviceId !== '', static fn (Builder $q) => $q->where('device_id', (int) $deviceId))
+            ->when($ponPort !== '', static fn (Builder $q) => $q->where('pon_port', $ponPort))
+            ->when($status === 'online', static fn (Builder $q) => $q->whereIn(DB::raw('LOWER(status)'), self::ONLINE_STATUSES))
+            ->when($status === 'offline', static fn (Builder $q) => $q->whereIn(DB::raw('LOWER(status)'), self::OFFLINE_STATUSES))
+            ->when($signal === 'weak', static fn (Builder $q) => $q->whereNotNull('rx_power')->where('rx_power', '<', $rxThreshold)->where('rx_power', '>=', -40))
+            ->when($signal === 'good', static fn (Builder $q) => $q->whereNotNull('rx_power')->where('rx_power', '>=', $rxThreshold)->where('rx_power', '<=', 0))
+            ->when($signal === 'unknown', static fn (Builder $q) => $q->where(static function (Builder $inner): void {
+                $inner->whereNull('rx_power')->orWhere('rx_power', '>', 0)->orWhere('rx_power', '<', -40);
+            }));
+    }
+}

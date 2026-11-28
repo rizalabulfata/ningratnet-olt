@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -106,5 +107,13 @@ class Device extends Model
     {
         return $this->belongsToMany(TelegramUser::class, 'telegram_user_device')
             ->withTimestamps();
+    }
+
+    /**
+     * @return HasMany<OnuInventory, $this>
+     */
+    public function onuInventories(): HasMany
+    {
+        return $this->hasMany(OnuInventory::class, 'device_id');
     }
 }

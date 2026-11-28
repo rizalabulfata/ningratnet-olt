@@ -2,6 +2,7 @@
     import { Link, page } from '@inertiajs/svelte';
     import BookOpen from '@lucide/svelte/icons/book-open';
     import Bot from '@lucide/svelte/icons/bot';
+    import Cpu from '@lucide/svelte/icons/cpu';
     import FolderGit2 from '@lucide/svelte/icons/folder-git-2';
     import LayoutGrid from '@lucide/svelte/icons/layout-grid';
     import Router from '@lucide/svelte/icons/router';
@@ -29,6 +30,7 @@
     import { index as botSettingsIndex } from '@/routes/bot-settings';
     import { index as commandProfilesIndex } from '@/routes/command-profiles';
     import { index as devicesIndex } from '@/routes/devices';
+    import { index as onuInventoryIndex } from '@/routes/onu-inventory';
     import { edit as profileEdit } from '@/routes/profile';
     import { index as telegramUsersIndex } from '@/routes/telegram-users';
     import type { NavItem } from '@/types';
@@ -55,6 +57,11 @@
                 title: 'Devices',
                 href: devicesIndex(),
                 icon: Router,
+            });
+            items.push({
+                title: 'ONU Inventory',
+                href: onuInventoryIndex(),
+                icon: Cpu,
             });
         }
 

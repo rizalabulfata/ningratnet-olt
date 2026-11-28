@@ -8,6 +8,7 @@ use App\Http\Controllers\DeviceConnectionTestController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceGroupController;
 use App\Http\Controllers\DeviceImportController;
+use App\Http\Controllers\OnuInventoryController;
 use App\Http\Controllers\ParserTesterController;
 use App\Http\Controllers\ProfileActionController;
 use App\Http\Controllers\QuickSearchController;
@@ -160,6 +161,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('bot-settings/test-webhook', [BotSettingController::class, 'testWebhook'])
         ->middleware('can:settings.viewAny')
         ->name('bot-settings.test-webhook');
+
+    Route::get('onu-inventory', [OnuInventoryController::class, 'index'])
+        ->middleware('can:devices.viewAny')
+        ->name('onu-inventory.index');
+
+    Route::post('onu-inventory/sync', [OnuInventoryController::class, 'sync'])
+        ->middleware('can:devices.update')
+        ->name('onu-inventory.sync');
+
+    Route::get('onu-inventory/export', [OnuInventoryController::class, 'export'])
+        ->middleware('can:devices.viewAny')
+        ->name('onu-inventory.export');
 
     Route::get('quick-search', QuickSearchController::class)
         ->middleware('can:devices.viewAny')
