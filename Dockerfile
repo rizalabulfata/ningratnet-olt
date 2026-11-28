@@ -8,7 +8,8 @@ RUN composer install \
     --no-interaction \
     --no-scripts \
     --prefer-dist \
-    --optimize-autoloader
+    --optimize-autoloader \
+    --ignore-platform-req=ext-pcntl
 
 FROM php:8.4-cli-alpine AS assets-builder
 WORKDIR /app
