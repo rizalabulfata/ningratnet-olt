@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Olt\ActionService;
 use App\Enums\DeviceType;
 use App\Jobs\SyncOnuInventoryJob;
 use App\Models\Device;
@@ -14,6 +15,7 @@ use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class OnuInventoryController extends Controller
 {
@@ -123,13 +125,51 @@ class OnuInventoryController extends Controller
         ]);
     }
 
-    public function sync(Request $request): RedirectResponse
+    public function sync(Request $request, ActionService $actionService): RedirectResponse
     {
         $validated = $request->validate([
             'device_id' => ['nullable', 'integer', 'exists:devices,id'],
+            'immediate' => ['nullable', 'boolean'],
         ]);
 
         $deviceId = isset($validated['device_id']) ? (int) $validated['device_id'] : null;
+        $immediate = (bool) ($validated['immediate'] ?? false);
+
+        if ($immediate) {
+            @set_time_limit(120);
+            $job = new SyncOnuInventoryJob($deviceId);
+
+            if ($deviceId !== null) {
+                $device = Device::query()->findOrFail($deviceId);
+
+                try {
+                    $count = $job->syncDevice($device, $actionService);
+
+                    return back()->with('success', "Fetched {$count} ONUs from '{$device->name}'.");
+                } catch (Throwable $e) {
+                    return back()->with('error', "Failed to fetch ONUs from '{$device->name}': {$e->getMessage()}");
+                }
+            }
+
+            $devices = Device::query()
+                ->where('is_active', true)
+                ->where('type', DeviceType::Olt->value)
+                ->get();
+
+            $totalOnus = 0;
+            $succeeded = 0;
+
+            foreach ($devices as $device) {
+                try {
+                    $totalOnus += $job->syncDevice($device, $actionService);
+                    $succeeded++;
+                } catch (Throwable) {
+                    // Continue syncing remaining OLTs
+                }
+            }
+
+            return back()->with('success', "Fetched {$totalOnus} ONUs from {$succeeded}/{$devices->count()} active OLTs.");
+        }
 
         SyncOnuInventoryJob::dispatch($deviceId);
 

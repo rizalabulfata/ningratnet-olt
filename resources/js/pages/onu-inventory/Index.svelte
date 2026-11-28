@@ -157,21 +157,31 @@
         navigate({ search: '', page: 1 });
     }
 
-    function triggerSync(deviceId: number | null) {
+    function triggerSync(deviceId: number | null, immediate = false) {
         syncingId = deviceId ?? 'all';
         router.post(
             toUrl(onuInventorySync()),
-            deviceId !== null ? { device_id: deviceId } : {},
+            {
+                ...(deviceId !== null ? { device_id: deviceId } : {}),
+                ...(immediate ? { immediate: true } : {}),
+            },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    notify.success(
-                        deviceId !== null
-                            ? 'ONU sync queued for selected OLT.'
-                            : 'ONU sync queued for all active OLTs.',
-                    );
+                onSuccess: (pageProps) => {
+                    const flash = (pageProps.props as { flash?: { success?: string; error?: string } })?.flash;
+                    if (flash?.error) {
+                        notify.error(flash.error);
+                    } else if (flash?.success) {
+                        notify.success(flash.success);
+                    } else {
+                        notify.success(
+                            immediate
+                                ? 'ONU inventory fetched from OLT.'
+                                : 'ONU sync queued.',
+                        );
+                    }
                 },
-                onError: () => notify.error('Failed to queue ONU sync.'),
+                onError: () => notify.error('Failed to sync ONUs from OLT.'),
                 onFinish: () => (syncingId = null),
             },
         );
@@ -245,12 +255,22 @@
             {#if can?.devices.update}
                 <Button
                     type="button"
+                    variant="outline"
                     size="sm"
                     disabled={syncingId !== null}
-                    onclick={() => triggerSync(deviceFilter ? Number(deviceFilter) : null)}
+                    onclick={() => triggerSync(deviceFilter ? Number(deviceFilter) : null, false)}
                 >
                     <RefreshCw class={`mr-1.5 size-4 ${syncingId !== null ? 'animate-spin' : ''}`} />
-                    {deviceFilter ? 'Sync Selected OLT' : 'Sync All OLTs'}
+                    Queue Sync
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    disabled={syncingId !== null}
+                    onclick={() => triggerSync(deviceFilter ? Number(deviceFilter) : null, true)}
+                >
+                    <RefreshCw class={`mr-1.5 size-4 ${syncingId !== null ? 'animate-spin' : ''}`} />
+                    {deviceFilter ? 'Fetch from Selected OLT' : 'Fetch from All OLTs'}
                 </Button>
             {/if}
         {/snippet}
@@ -358,10 +378,10 @@
                     {#if can?.devices.update && olt.is_active}
                         <button
                             type="button"
-                            title={`Sync ${olt.name}`}
+                            title={`Fetch ONUs from ${olt.name}`}
                             class="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                             disabled={syncingId !== null}
-                            onclick={() => triggerSync(olt.id)}
+                            onclick={() => triggerSync(olt.id, true)}
                         >
                             <RefreshCw class={`size-3 ${syncingId === olt.id ? 'animate-spin' : ''}`} />
                         </button>
