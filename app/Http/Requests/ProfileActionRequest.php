@@ -48,6 +48,7 @@ class ProfileActionRequest extends FormRequest
             'parser.fields' => ['nullable', 'array'],
             'is_write' => ['boolean'],
             'cache_ttl' => ['required', 'integer', 'min:0', 'max:86400'],
+            'sample_output' => ['nullable', 'string'],
         ];
     }
 }

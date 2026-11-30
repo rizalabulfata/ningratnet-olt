@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property ProfileActionStatus $status
  * @property string|null $success_pattern
  * @property string|null $failure_pattern
+ * @property string|null $sample_output
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
     'status',
     'success_pattern',
     'failure_pattern',
+    'sample_output',
 ])]
 class ProfileAction extends Model
 {

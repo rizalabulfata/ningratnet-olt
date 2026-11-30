@@ -2,6 +2,8 @@
 
 namespace App\Telegram\Handlers;
 
+use App\Enums\DeviceType;
+use App\Jobs\RefreshInventoryAndRecheckOnuJob;
 use App\Jobs\RunQuickCekOnuJob;
 use App\Models\OnuInventory;
 use App\Models\Setting;
@@ -9,6 +11,8 @@ use App\Models\TelegramUser;
 use App\Services\Telegram\OnuNameResolver;
 use App\Services\Telegram\TelegramAccessGuard;
 use App\Telegram\Keyboards\CallbackData;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
@@ -52,6 +56,38 @@ class CekOnuHandler
         }
 
         if ($resolved['status'] === 'not_found' || $resolved['status'] === 'stale_inventory') {
+            $staleCutoff = Date::now()->subMinutes(10);
+            $staleDevices = $this->guard->accessibleDevices($user)
+                ->where('type', DeviceType::Olt->value)
+                ->where(static function ($q) use ($staleCutoff): void {
+                    $q->whereNull('last_synced_at')
+                        ->orWhere('last_synced_at', '<', $staleCutoff);
+                })
+                ->get(['id']);
+
+            $hasRefreshableDevice = $staleDevices->contains(
+                static fn ($dev): bool => ! Cache::has("olt:ondemand_sync:{$dev->id}"),
+            );
+
+            if ($resolved['status'] === 'stale_inventory' || $hasRefreshableDevice) {
+                $chatId = $bot->chatId();
+
+                if ($chatId !== null) {
+                    $msg = $bot->sendMessage('🔄 Menyinkronkan data OLT…');
+
+                    if ($msg !== null) {
+                        RefreshInventoryAndRecheckOnuJob::dispatch(
+                            chatId: (int) $chatId,
+                            messageId: $msg->message_id,
+                            telegramUserId: $user->id,
+                            query: $query,
+                        );
+
+                        return;
+                    }
+                }
+            }
+
             $msg = __('bot.messages.not_found', ['name' => $query], $locale);
 
             if ($resolved['suggestions'] !== []) {

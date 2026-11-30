@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceConnectionTestController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceGroupController;
+use App\Http\Controllers\DeviceHealthController;
 use App\Http\Controllers\DeviceImportController;
 use App\Http\Controllers\OnuInventoryController;
 use App\Http\Controllers\ParserTesterController;
@@ -29,6 +30,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('devices', [DeviceController::class, 'index'])
         ->middleware('can:devices.viewAny')
         ->name('devices.index');
+
+    Route::get('device-health', [DeviceHealthController::class, 'index'])
+        ->middleware('can:devices.viewAny')
+        ->name('device-health.index');
 
     Route::get('devices/create', [DeviceController::class, 'create'])
         ->middleware('can:devices.create')
@@ -101,6 +106,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('command-profiles/{commandProfile}/edit', [CommandProfileController::class, 'edit'])
         ->middleware('can:profiles.update')
         ->name('command-profiles.edit');
+
+    Route::post('command-profiles/{commandProfile}/test-fixtures', [CommandProfileController::class, 'testFixtures'])
+        ->middleware('can:profiles.viewAny')
+        ->name('command-profiles.test-fixtures');
 
     Route::put('command-profiles/{commandProfile}', [CommandProfileController::class, 'update'])
         ->middleware('can:profiles.update')

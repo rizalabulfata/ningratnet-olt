@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Listeners\SendHorizonTelegramAlert;
 use App\Models\CommandLog;
 use App\Models\CommandProfile;
 use App\Models\Device;
@@ -14,11 +15,14 @@ use App\Policies\SettingPolicy;
 use App\Policies\TelegramUserPolicy;
 use App\Services\Telegram\BotTokenResolver;
 use Carbon\CarbonImmutable;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Horizon\Events\LongWaitDetected;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -38,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->registerGates();
         $this->configureTelegramToken();
+
+        Event::listen(LongWaitDetected::class, [SendHorizonTelegramAlert::class, 'handleLongWait']);
+        Event::listen(JobFailed::class, [SendHorizonTelegramAlert::class, 'handleJobFailed']);
     }
 
     protected function configureTelegramToken(): void

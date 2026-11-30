@@ -8,6 +8,7 @@ use App\Domain\Olt\Telnet\CircuitBreaker;
 use App\Enums\DeviceStatus;
 use App\Enums\DeviceType;
 use App\Http\Requests\DeviceRequest;
+use App\Jobs\RefreshDeviceLiveInfoJob;
 use App\Models\CommandLog;
 use App\Models\CommandProfile;
 use App\Models\Device;
@@ -17,7 +18,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Throwable;
 
 class DeviceController extends Controller
 {
@@ -116,7 +116,7 @@ class DeviceController extends Controller
         return back()->with('success', count($validated['ids'])." device(s) {$verb}.");
     }
 
-    public function show(Request $request, Device $device, ActionService $actionService): Response
+    public function show(Request $request, Device $device, ActionService $actionService, CircuitBreaker $circuitBreaker): Response
     {
         $device->load(['group:id,name', 'commandProfile']);
 
@@ -147,7 +147,7 @@ class DeviceController extends Controller
             ->get(['id', 'name', 'username', 'role', 'status']);
 
         $forceFresh = $request->boolean('fresh');
-        $actor = $request->user();
+        $cbState = $circuitBreaker->state($device);
 
         return Inertia::render('devices/Show', [
             'device' => [
@@ -165,6 +165,14 @@ class DeviceController extends Controller
                 'last_seen_at' => $device->last_seen_at?->toIso8601String(),
                 'last_error' => $device->last_error,
                 'last_synced_at' => $device->last_synced_at?->toIso8601String(),
+                'inventory_status' => $device->inventory_status,
+                'last_sync_duration_ms' => $device->last_sync_duration_ms,
+                'last_sync_error' => $device->last_sync_error,
+                'circuit_breaker' => [
+                    'open' => ! $circuitBreaker->canAttempt($device),
+                    'failures' => $cbState['failures'],
+                    'next_probe_at' => $cbState['next_probe_at'],
+                ],
                 'group' => $device->group ? ['id' => $device->group->id, 'name' => $device->group->name] : null,
                 'command_profile' => $device->commandProfile ? ['id' => $device->commandProfile->id, 'name' => $device->commandProfile->name] : null,
             ],
@@ -176,29 +184,36 @@ class DeviceController extends Controller
                 'role' => $u->role->value,
                 'status' => $u->status->value,
             ]),
-            'liveInfo' => Inertia::defer(static function () use ($actionService, $device, $actor, $forceFresh): array {
-                try {
-                    $result = $actionService->run($device, ActionKey::DeviceInfo, [], $actor, $forceFresh);
-                    $serialized = $result->toArray();
+            'liveInfo' => Inertia::defer(static function () use ($actionService, $device, $forceFresh): array {
+                if (! $forceFresh) {
+                    $cached = $actionService->peekCached($device, ActionKey::DeviceInfo, []);
 
-                    return [
-                        'success' => $result->success,
-                        'data' => is_array($serialized['data']) ? $serialized['data'] : [],
-                        'partial' => $result->partial,
-                        'cached' => $result->cached,
-                        'age_seconds' => $result->ageSeconds,
-                        'error' => $result->error,
-                    ];
-                } catch (Throwable $e) {
-                    return [
-                        'success' => false,
-                        'data' => [],
-                        'partial' => false,
-                        'cached' => false,
-                        'age_seconds' => 0,
-                        'error' => $e->getMessage(),
-                    ];
+                    if ($cached !== null) {
+                        $serialized = $cached->toArray();
+
+                        return [
+                            'success' => $cached->success,
+                            'data' => is_array($serialized['data']) ? $serialized['data'] : [],
+                            'partial' => $cached->partial,
+                            'cached' => true,
+                            'age_seconds' => $cached->ageSeconds,
+                            'refreshing' => false,
+                            'error' => $cached->error,
+                        ];
+                    }
                 }
+
+                RefreshDeviceLiveInfoJob::dispatch($device->id);
+
+                return [
+                    'success' => false,
+                    'data' => [],
+                    'partial' => false,
+                    'cached' => false,
+                    'age_seconds' => 0,
+                    'refreshing' => true,
+                    'error' => null,
+                ];
             }),
         ]);
     }

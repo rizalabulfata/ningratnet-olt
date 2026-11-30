@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Link, page } from '@inertiajs/svelte';
+    import Activity from '@lucide/svelte/icons/activity';
     import BookOpen from '@lucide/svelte/icons/book-open';
     import Bot from '@lucide/svelte/icons/bot';
     import Cpu from '@lucide/svelte/icons/cpu';
@@ -29,6 +30,7 @@
     import { index as auditLogsIndex } from '@/routes/audit-logs';
     import { index as botSettingsIndex } from '@/routes/bot-settings';
     import { index as commandProfilesIndex } from '@/routes/command-profiles';
+    import { index as deviceHealthIndex } from '@/routes/device-health';
     import { index as devicesIndex } from '@/routes/devices';
     import { index as onuInventoryIndex } from '@/routes/onu-inventory';
     import { edit as profileEdit } from '@/routes/profile';
@@ -57,6 +59,11 @@
                 title: 'Devices',
                 href: devicesIndex(),
                 icon: Router,
+            });
+            items.push({
+                title: 'Device Health',
+                href: deviceHealthIndex(),
+                icon: Activity,
             });
             items.push({
                 title: 'ONU Inventory',

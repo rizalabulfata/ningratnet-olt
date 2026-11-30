@@ -8,6 +8,7 @@ use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\Parsers\DtoMapper;
 use App\Domain\Olt\Parsers\ParserFactory;
 use App\Domain\Olt\Profiles\ProfileResolver;
+use App\Domain\Olt\Telnet\BrokerClient;
 use App\Domain\Olt\Telnet\SessionPool;
 use App\Domain\Olt\Telnet\TelnetSession;
 use App\Domain\Olt\Templates\CommandTemplateRenderer;
@@ -24,6 +25,7 @@ class ProfileDriver implements OltDriver
         private readonly SessionPool $sessionPool = new SessionPool,
         private readonly ParserFactory $parserFactory = new ParserFactory,
         private readonly DtoMapper $dtoMapper = new DtoMapper,
+        private readonly BrokerClient $brokerClient = new BrokerClient,
     ) {}
 
     public function supports(Device $device, ActionKey $action): bool
@@ -67,22 +69,34 @@ class ProfileDriver implements OltDriver
                 90.0,
                 (float) ($resolved->timeouts['action'] ?? max(30.0, count($commands) * (float) ($resolved->timeouts['command'] ?? 15.0))),
             );
-            $actionDeadline = microtime(true) + $actionTimeout;
 
-            $rawOutput = $this->sessionPool->withSession(
-                device: $device,
-                loginConfig: $resolved->login,
-                timeouts: array_merge($resolved->timeouts, ['action' => $actionTimeout]),
-                callback: static function (TelnetSession $session) use ($commands, $actionDeadline): string {
-                    $outputs = [];
+            if (config('olt.transport') === 'broker') {
+                $brokerReply = $this->brokerClient->execute(
+                    device: $device,
+                    commands: $commands,
+                    loginConfig: $resolved->login,
+                    timeouts: array_merge($resolved->timeouts, ['action' => $actionTimeout]),
+                    timeoutSeconds: $actionTimeout + 10.0,
+                );
+                $rawOutput = implode("\n", array_filter($brokerReply['outputs'], static fn (string $out): bool => $out !== ''));
+            } else {
+                $actionDeadline = microtime(true) + $actionTimeout;
 
-                    foreach ($commands as $command) {
-                        $outputs[] = $session->run($command, $actionDeadline);
-                    }
+                $rawOutput = $this->sessionPool->withSession(
+                    device: $device,
+                    loginConfig: $resolved->login,
+                    timeouts: array_merge($resolved->timeouts, ['action' => $actionTimeout]),
+                    callback: static function (TelnetSession $session) use ($commands, $actionDeadline): string {
+                        $outputs = [];
 
-                    return implode("\n", array_filter($outputs, static fn (string $out): bool => $out !== ''));
-                },
-            );
+                        foreach ($commands as $command) {
+                            $outputs[] = $session->run($command, $actionDeadline);
+                        }
+
+                        return implode("\n", array_filter($outputs, static fn (string $out): bool => $out !== ''));
+                    },
+                );
+            }
 
             if ($rawCacheTtl > 0) {
                 Cache::put($rawCacheKey, $rawOutput, $rawCacheTtl);

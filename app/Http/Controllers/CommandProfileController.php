@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\Parsers\DtoMapper;
 use App\Domain\Olt\Parsers\ParserFactory;
 use App\Domain\Olt\Profiles\ProfileResolver;
 use App\Http\Requests\CommandProfileRequest;
@@ -10,12 +11,14 @@ use App\Models\CommandProfile;
 use App\Models\ProfileAction;
 use App\Models\ProfileVersion;
 use App\Services\ProfileVersioningService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class CommandProfileController extends Controller
 {
@@ -205,6 +208,70 @@ class CommandProfileController extends Controller
         return redirect()
             ->route('command-profiles.edit', $copy)
             ->with('success', "Cloned profile as '{$copy->name}'.");
+    }
+
+    public function testFixtures(
+        CommandProfile $commandProfile,
+        ProfileResolver $resolver,
+        ParserFactory $parserFactory,
+        DtoMapper $dtoMapper,
+    ): JsonResponse {
+        $resolved = $resolver->resolve($commandProfile);
+        $results = [];
+        $passed = 0;
+        $failed = 0;
+
+        foreach ($resolved->actions as $action) {
+            $sample = $action->sample_output;
+
+            if (! is_string($sample) || trim($sample) === '') {
+                continue;
+            }
+
+            $actionKey = ActionKey::tryFrom($action->action_key);
+
+            if ($actionKey === null) {
+                continue;
+            }
+
+            try {
+                $parsed = is_array($action->parser) && $action->parser !== []
+                    ? $parserFactory->parse($sample, $action->parser)
+                    : [];
+
+                $mapped = $dtoMapper->map($actionKey, $parsed, $sample);
+                $ok = $mapped->success && ! $mapped->partial;
+
+                if ($ok) {
+                    $passed++;
+                } else {
+                    $failed++;
+                }
+
+                $results[] = [
+                    'action_key' => $action->action_key,
+                    'passed' => $ok,
+                    'partial' => $mapped->partial,
+                    'count' => is_array($mapped->data) ? count($mapped->data) : null,
+                    'error' => $mapped->error,
+                ];
+            } catch (Throwable $e) {
+                $failed++;
+                $results[] = [
+                    'action_key' => $action->action_key,
+                    'passed' => false,
+                    'partial' => false,
+                    'count' => null,
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json([
+            'passed' => $passed,
+            'failed' => $failed,
+            'results' => $results,
+        ]);
     }
 
     public function destroy(CommandProfile $commandProfile): RedirectResponse

@@ -24,6 +24,22 @@ class ActionService
     ) {}
 
     /**
+     * Read cached result for an action without acquiring locks or opening a Telnet session.
+     *
+     * @param  array<string, scalar|null>  $params
+     */
+    public function peekCached(Device $device, ActionKey $action, array $params = []): ?ActionResult
+    {
+        $cacheTtl = $this->resolveCacheTtl($device, $action);
+
+        if ($cacheTtl <= 0) {
+            return null;
+        }
+
+        return $this->getCachedResult($this->cacheKey($device, $action, $params));
+    }
+
+    /**
      * @param  array<string, scalar|null>  $params
      */
     public function run(

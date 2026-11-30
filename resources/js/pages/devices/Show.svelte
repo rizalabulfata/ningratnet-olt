@@ -13,6 +13,7 @@
     import { Deferred, Link, page, router } from '@inertiajs/svelte';
     import Pencil from '@lucide/svelte/icons/pencil';
     import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+    import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
     import Trash2 from '@lucide/svelte/icons/trash-2';
     import AppHead from '@/components/AppHead.svelte';
     import ConfirmDialog from '@/components/ConfirmDialog.svelte';
@@ -25,6 +26,7 @@
     import {
         destroy as devicesDestroy,
         edit as devicesEdit,
+        resetBreaker as devicesResetBreaker,
         show as devicesShow,
     } from '@/routes/devices';
 
@@ -34,6 +36,7 @@
         partial: boolean;
         cached: boolean;
         age_seconds: number;
+        refreshing?: boolean;
         error: string | null;
     };
 
@@ -58,6 +61,14 @@
             last_seen_at: string | null;
             last_error: string | null;
             last_synced_at: string | null;
+            inventory_status?: string | null;
+            last_sync_duration_ms?: number | null;
+            last_sync_error?: string | null;
+            circuit_breaker?: {
+                open: boolean;
+                failures: number;
+                next_probe_at: number | null;
+            };
             group: { id: number; name: string } | null;
             command_profile: { id: number; name: string } | null;
         };
@@ -84,6 +95,35 @@
     let deleteOpen = $state(false);
     let deleting = $state(false);
     let refreshing = $state(false);
+    let resettingBreaker = $state(false);
+
+    $effect(() => {
+        if (!liveInfo?.refreshing) {
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            router.reload({ only: ['liveInfo'] });
+        }, 3000);
+
+        return () => clearTimeout(timer);
+    });
+
+    function resetDeviceBreaker() {
+        resettingBreaker = true;
+        router.post(
+            toUrl(devicesResetBreaker(device.id)),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => notify.success('Circuit breaker reset.'),
+                onError: () => notify.error('Failed to reset circuit breaker.'),
+                onFinish: () => {
+                    resettingBreaker = false;
+                },
+            },
+        );
+    }
 
     function refreshLiveInfo() {
         refreshing = true;
@@ -117,6 +157,18 @@
     >
         {#snippet actions()}
             <StatusBadge status={device.status} />
+            {#if can?.devices.update && (device.circuit_breaker?.open || device.last_error)}
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={resettingBreaker}
+                    onclick={resetDeviceBreaker}
+                >
+                    <RotateCcw class="mr-1.5 size-4" />
+                    Reset Breaker
+                </Button>
+            {/if}
             {#if can?.devices.update}
                 <Button asChild variant="outline" size="sm">
                     {#snippet children(props)}
@@ -174,7 +226,11 @@
                     </div>
                 {/snippet}
 
-                {#if liveInfo && !liveInfo.success}
+                {#if liveInfo?.refreshing}
+                    <div class="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+                        Refreshing live info in background…
+                    </div>
+                {:else if liveInfo && !liveInfo.success}
                     <div
                         class="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-400"
                         role="alert"

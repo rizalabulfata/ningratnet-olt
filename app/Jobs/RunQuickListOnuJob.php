@@ -76,102 +76,117 @@ class RunQuickListOnuJob implements ShouldQueue
 
         $inventoryById = OnuInventory::query()
             ->where('device_id', $device->id)
+            ->whereNull('missing_since')
             ->when($this->port !== 'all', fn ($q) => $q->where('pon_port', $this->port))
+            ->orderBy('onu_id')
             ->get()
             ->keyBy('onu_id');
 
         $items = [];
         $usedInventoryPower = false;
 
-        try {
-            $deviceLimiter->ensureWithinLimit($device);
-            $result = $actionService->run($device, ActionKey::OnuList, [], $user, $this->forceFresh);
-
-            if (is_array($result->data)) {
-                foreach ($result->data as $entry) {
-                    $onu = $entry instanceof Onu ? $entry : (is_array($entry) ? Onu::fromArray($entry) : null);
-
-                    if ($onu === null) {
-                        continue;
-                    }
-
-                    $ponPort = $onu->ponPort ?? (str_contains($onu->id, ':') ? explode(':', $onu->id, 2)[0] : '');
-
-                    if ($this->port !== 'all' && $ponPort !== $this->port) {
-                        continue;
-                    }
-
-                    /** @var OnuInventory|null $inv */
-                    $inv = $inventoryById->get($onu->id);
-                    $rxPower = $onu->rxPower;
-
-                    if ($rxPower === null && $inv?->rx_power !== null) {
-                        $rxPower = $inv->rx_power;
-                        $usedInventoryPower = true;
-                    }
-
-                    $items[] = [
-                        'id' => $onu->id,
-                        'name' => $onu->name ?? $inv?->name,
-                        'status' => $onu->status ?? $inv?->status,
-                        'rx_power' => $rxPower,
-                    ];
-                }
+        if (! $this->forceFresh && $inventoryById->isNotEmpty()) {
+            foreach ($inventoryById as $inv) {
+                $items[] = [
+                    'id' => $inv->onu_id,
+                    'name' => $inv->name,
+                    'status' => $inv->status,
+                    'rx_power' => $inv->rx_power,
+                ];
             }
-        } catch (TelegramRateLimitException $e) {
-            SafeTelegramEditor::editMessageText(
-                bot: $bot,
-                chatId: $this->chatId,
-                messageId: $this->messageId,
-                text: '⏳ '.$e->getMessage(),
-            );
 
-            return;
-        } catch (ActionNotSupportedException) {
-            SafeTelegramEditor::editMessageText(
-                bot: $bot,
-                chatId: $this->chatId,
-                messageId: $this->messageId,
-                text: __('bot.errors.unsupported', locale: $locale),
-            );
+            $usedInventoryPower = true;
+        } else {
+            try {
+                $deviceLimiter->ensureWithinLimit($device);
+                $result = $actionService->run($device, ActionKey::OnuList, [], $user, $this->forceFresh);
 
-            return;
-        } catch (TelnetSlotTimeoutException) {
-            SafeTelegramEditor::editMessageText(
-                bot: $bot,
-                chatId: $this->chatId,
-                messageId: $this->messageId,
-                text: '⏳ Perangkat sedang sibuk, silakan coba lagi.',
-            );
+                if (is_array($result->data)) {
+                    foreach ($result->data as $entry) {
+                        $onu = $entry instanceof Onu ? $entry : (is_array($entry) ? Onu::fromArray($entry) : null);
 
-            return;
-        } catch (TelnetTimeoutException) {
-            SafeTelegramEditor::editMessageText(
-                bot: $bot,
-                chatId: $this->chatId,
-                messageId: $this->messageId,
-                text: __('bot.errors.telnet_timeout', locale: $locale),
-            );
+                        if ($onu === null) {
+                            continue;
+                        }
 
-            return;
-        } catch (TelnetConnectionException|CircuitBreakerOpenException) {
-            SafeTelegramEditor::editMessageText(
-                bot: $bot,
-                chatId: $this->chatId,
-                messageId: $this->messageId,
-                text: __('bot.errors.olt_unreachable', locale: $locale),
-            );
+                        $ponPort = $onu->ponPort ?? (str_contains($onu->id, ':') ? explode(':', $onu->id, 2)[0] : '');
 
-            return;
-        } catch (Throwable) {
-            SafeTelegramEditor::editMessageText(
-                bot: $bot,
-                chatId: $this->chatId,
-                messageId: $this->messageId,
-                text: __('bot.errors.olt_unreachable', locale: $locale),
-            );
+                        if ($this->port !== 'all' && $ponPort !== $this->port) {
+                            continue;
+                        }
 
-            return;
+                        /** @var OnuInventory|null $inv */
+                        $inv = $inventoryById->get($onu->id);
+                        $rxPower = $onu->rxPower;
+
+                        if ($rxPower === null && $inv?->rx_power !== null) {
+                            $rxPower = $inv->rx_power;
+                            $usedInventoryPower = true;
+                        }
+
+                        $items[] = [
+                            'id' => $onu->id,
+                            'name' => $onu->name ?? $inv?->name,
+                            'status' => $onu->status ?? $inv?->status,
+                            'rx_power' => $rxPower,
+                        ];
+                    }
+                }
+            } catch (TelegramRateLimitException $e) {
+                SafeTelegramEditor::editMessageText(
+                    bot: $bot,
+                    chatId: $this->chatId,
+                    messageId: $this->messageId,
+                    text: '⏳ '.$e->getMessage(),
+                );
+
+                return;
+            } catch (ActionNotSupportedException) {
+                SafeTelegramEditor::editMessageText(
+                    bot: $bot,
+                    chatId: $this->chatId,
+                    messageId: $this->messageId,
+                    text: __('bot.errors.unsupported', locale: $locale),
+                );
+
+                return;
+            } catch (TelnetSlotTimeoutException) {
+                SafeTelegramEditor::editMessageText(
+                    bot: $bot,
+                    chatId: $this->chatId,
+                    messageId: $this->messageId,
+                    text: '⏳ Perangkat sedang sibuk, silakan coba lagi.',
+                );
+
+                return;
+            } catch (TelnetTimeoutException) {
+                SafeTelegramEditor::editMessageText(
+                    bot: $bot,
+                    chatId: $this->chatId,
+                    messageId: $this->messageId,
+                    text: __('bot.errors.telnet_timeout', locale: $locale),
+                );
+
+                return;
+            } catch (TelnetConnectionException|CircuitBreakerOpenException) {
+                SafeTelegramEditor::editMessageText(
+                    bot: $bot,
+                    chatId: $this->chatId,
+                    messageId: $this->messageId,
+                    text: __('bot.errors.olt_unreachable', locale: $locale),
+                );
+
+                return;
+            } catch (Throwable) {
+                SafeTelegramEditor::editMessageText(
+                    bot: $bot,
+                    chatId: $this->chatId,
+                    messageId: $this->messageId,
+                    text: __('bot.errors.olt_unreachable', locale: $locale),
+                );
+
+                return;
+            }
         }
 
         if ($items === []) {

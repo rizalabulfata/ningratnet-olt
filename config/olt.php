@@ -17,4 +17,11 @@ return [
         'token' => env('TELEGRAM_TOKEN'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
     ],
+
+    'transport' => env('OLT_TRANSPORT', 'direct'),
+
+    'broker' => [
+        'idle_ttl_seconds' => (int) env('OLT_BROKER_IDLE_TTL', 120),
+        'request_timeout_seconds' => (int) env('OLT_BROKER_REQUEST_TIMEOUT', 90),
+    ],
 ];
