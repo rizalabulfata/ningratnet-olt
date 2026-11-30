@@ -5,11 +5,14 @@ namespace App\Jobs;
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
 use App\Domain\Olt\DTO\Onu;
+use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Domain\Olt\DTO\OpticalInfo;
 use App\Models\OnuInventory;
 use App\Models\Setting;
 use App\Models\TelegramUser;
+use App\Services\Telegram\DeviceRateLimiter;
 use App\Services\Telegram\TelegramAccessGuard;
+use App\Services\Telegram\TelegramRateLimitException;
 use App\Telegram\Formatters\OnuDetailFormatter;
 use App\Telegram\Keyboards\CallbackData;
 use App\Telegram\Support\SafeTelegramEditor;
@@ -36,12 +39,13 @@ class RunQuickCekOnuJob implements ShouldQueue
         public readonly int $inventoryId,
         public readonly bool $forceFresh = false,
     ) {
-        $this->onQueue('telnet');
+        $this->onQueue('telnet-interactive');
     }
 
     public function handle(
         ActionService $actionService,
         TelegramAccessGuard $guard,
+        DeviceRateLimiter $deviceLimiter,
         OnuDetailFormatter $formatter,
         Nutgram $bot,
     ): void {
@@ -72,6 +76,8 @@ class RunQuickCekOnuJob implements ShouldQueue
         $params = $this->buildOnuParams($inventory);
 
         try {
+            $deviceLimiter->ensureWithinLimit($device);
+
             $results = $actionService->runMany(
                 device: $device,
                 requests: [
@@ -110,6 +116,15 @@ class RunQuickCekOnuJob implements ShouldQueue
                     }
                 }
             }
+        } catch (TelegramRateLimitException $e) {
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
+                text: '⏳ '.$e->getMessage(),
+            );
+
+            return;
         } catch (Throwable) {
             $isLastKnown = true;
         }
@@ -162,20 +177,6 @@ class RunQuickCekOnuJob implements ShouldQueue
      */
     private function buildOnuParams(OnuInventory $inventory): array
     {
-        $onuId = $inventory->onu_id;
-        $port = $inventory->pon_port ?? '';
-        $onuNum = $onuId;
-
-        if (str_contains($onuId, ':')) {
-            [$parsedPort, $parsedNum] = explode(':', $onuId, 2);
-            $port = $port !== '' ? $port : $parsedPort;
-            $onuNum = $parsedNum;
-        }
-
-        return [
-            'port' => $port,
-            'onu' => $onuNum,
-            'onu_id' => $onuId,
-        ];
+        return OnuIdentifier::parse($inventory->onu_id, $inventory->pon_port)->toParams();
     }
 }

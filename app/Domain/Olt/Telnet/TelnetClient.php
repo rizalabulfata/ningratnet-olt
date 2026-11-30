@@ -22,10 +22,16 @@ class TelnetClient
 
     private const int OPT_SGA = 3;
 
+    private const int TRANSCRIPT_LIMIT = 4096;
+
     /** @var resource|null */
     private $socket = null;
 
     private string $pendingBytes = '';
+
+    private string $pendingEscape = '';
+
+    private string $transcriptBuffer = '';
 
     private bool $eofReached = false;
 
@@ -38,6 +44,8 @@ class TelnetClient
     {
         $this->close();
         $this->pendingBytes = '';
+        $this->pendingEscape = '';
+        $this->transcriptBuffer = '';
         $this->eofReached = false;
 
         $errno = 0;
@@ -103,7 +111,39 @@ class TelnetClient
 
     public function writeLine(string $line): void
     {
+        $this->appendTranscript(">> {$line}\n");
         $this->write($line."\r\n");
+    }
+
+    /**
+     * @param  array<int, string|null>  $secrets
+     */
+    public function transcript(array $secrets = []): string
+    {
+        $output = $this->transcriptBuffer;
+        $filtered = array_values(array_filter(
+            $secrets,
+            static fn (?string $secret): bool => is_string($secret) && $secret !== '',
+        ));
+
+        if ($filtered !== []) {
+            $output = str_replace($filtered, '[REDACTED]', $output);
+        }
+
+        return $output;
+    }
+
+    private function appendTranscript(string $chunk): void
+    {
+        if ($chunk === '') {
+            return;
+        }
+
+        $this->transcriptBuffer .= $chunk;
+
+        if (strlen($this->transcriptBuffer) > self::TRANSCRIPT_LIMIT) {
+            $this->transcriptBuffer = substr($this->transcriptBuffer, -self::TRANSCRIPT_LIMIT);
+        }
     }
 
     public function read(float $timeoutSeconds = 1.0): string
@@ -154,7 +194,10 @@ class TelnetClient
             return '';
         }
 
-        return $this->processRawBytes($chunk);
+        $cleaned = $this->processRawBytes($chunk);
+        $this->appendTranscript($cleaned);
+
+        return $cleaned;
     }
 
     public function drain(float $settleSeconds = 0.03, int $maxBytes = 65536): string
@@ -193,6 +236,8 @@ class TelnetClient
 
         $this->socket = null;
         $this->pendingBytes = '';
+        $this->pendingEscape = '';
+        $this->transcriptBuffer = '';
         $this->eofReached = false;
     }
 
@@ -284,9 +329,45 @@ class TelnetClient
 
     private function stripControlSequences(string $text): string
     {
-        // Strip ANSI escape sequences (CSI / OSC)
+        if ($this->pendingEscape !== '') {
+            $text = $this->pendingEscape.$text;
+            $this->pendingEscape = '';
+        }
+
+        // Carry over incomplete trailing ANSI CSI or OSC sequence across chunk boundaries
+        if (preg_match('/(\x1B(?:\[[0-9;?]*[ -\/]*|\][^\x07\x1B]*)?)$/', $text, $trailingMatch) === 1) {
+            $trailing = $trailingMatch[1];
+            $this->pendingEscape = $trailing;
+            $text = substr($text, 0, -strlen($trailing));
+        }
+
+        // Strip complete ANSI escape sequences (CSI / OSC)
         $cleaned = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $text) ?? $text;
         $cleaned = preg_replace('/\x1B\][^\x07\x1B]*(?:\x07|\x1B\\\\)/', '', $cleaned) ?? $cleaned;
+
+        // Process backspace (\x08) and DEL (\x7F) by erasing the preceding non-newline character
+        if (str_contains($cleaned, "\x08") || str_contains($cleaned, "\x7F")) {
+            $resolved = '';
+            $len = strlen($cleaned);
+
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $cleaned[$i];
+
+                if ($ch === "\x08" || $ch === "\x7F") {
+                    $resolvedLen = strlen($resolved);
+
+                    if ($resolvedLen > 0 && $resolved[$resolvedLen - 1] !== "\n" && $resolved[$resolvedLen - 1] !== "\r") {
+                        $resolved = substr($resolved, 0, -1);
+                    }
+
+                    continue;
+                }
+
+                $resolved .= $ch;
+            }
+
+            $cleaned = $resolved;
+        }
 
         // Strip NUL and non-printable control characters except \r, \n, \t
         return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $cleaned) ?? $cleaned;

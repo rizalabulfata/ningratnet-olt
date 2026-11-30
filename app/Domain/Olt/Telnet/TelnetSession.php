@@ -18,6 +18,8 @@ class TelnetSession
 
     private bool $authenticated = false;
 
+    private ?string $learnedPrompt = null;
+
     /**
      * @param  array<string, mixed>  $loginConfig
      * @param  array<string, mixed>  $timeouts
@@ -74,10 +76,18 @@ class TelnetSession
                 failFastPattern: $authFailurePattern,
             );
         } catch (TelnetTimeoutException $e) {
+            Log::warning('Telnet login timed out', [
+                'device_id' => $this->device->id,
+                'transcript' => $this->redactedTranscript(),
+            ]);
             $this->close();
 
             throw new TelnetTimeoutException($e->getMessage(), previous: $e, phase: 'login');
         } catch (TelnetCommandErrorException $e) {
+            Log::warning('Telnet authentication failed', [
+                'device_id' => $this->device->id,
+                'transcript' => $this->redactedTranscript(),
+            ]);
             $this->close();
 
             throw new TelnetAuthenticationException(
@@ -90,6 +100,7 @@ class TelnetSession
             $this->performEnable($loginTimeout, $authFailurePattern);
         }
 
+        $this->learnedPrompt = $this->reader->lastMatchedPrompt();
         $this->authenticated = true;
 
         $postLogin = $this->loginConfig['post_login'] ?? [];
@@ -97,12 +108,13 @@ class TelnetSession
             foreach ($postLogin as $command) {
                 if (is_string($command) && trim($command) !== '') {
                     $this->run($command);
+                    $this->learnedPrompt = $this->reader->lastMatchedPrompt() ?? $this->learnedPrompt;
                 }
             }
         }
     }
 
-    public function run(string $command): string
+    public function run(string $command, ?float $actionDeadline = null): string
     {
         if (! $this->isAlive()) {
             throw new TelnetConnectionException('Telnet session is not connected or authenticated.');
@@ -111,8 +123,14 @@ class TelnetSession
         $promptPattern = $this->configString('prompt_pattern', '/(?:^|\r?\n)[^\r\n]*[>#]\s*$/');
         $pagerPattern = $this->configString('pager_pattern', '/--More--\s*$/');
         $pagerContinue = $this->configString('pager_continue', ' ');
-        $errorPattern = $this->configString('error_pattern', '/(%\s*Invalid|%\s*Unknown|Error:)/i');
+        $errorPattern = $this->configString(
+            'error_pattern',
+            '/^\s*(%\s*Invalid|%\s*Unknown|%\s*Unrecognized|%\s*Incomplete|%\s*Ambiguous|Error:\s*(?:Invalid|Unknown|Unrecognized|Command|Syntax))/im',
+        );
         $commandTimeout = $this->timeout('command', 15.0);
+        $idleTimeout = $this->timeout('idle', 8.0);
+        $promptMode = $this->configString('prompt_mode', 'learned');
+        $promptSettleMs = max(0, (int) ($this->loginConfig['prompt_settle_ms'] ?? 80));
 
         $discarded = $this->client->drain(0.03);
 
@@ -133,6 +151,10 @@ class TelnetSession
             pagerContinue: $pagerContinue,
             errorPattern: $errorPattern,
             sentCommand: $command,
+            idleTimeoutSeconds: $idleTimeout,
+            actionDeadline: $actionDeadline,
+            promptSettleMs: $promptSettleMs,
+            exactPrompt: $promptMode === 'learned' ? $this->learnedPrompt : null,
         );
     }
 
@@ -141,10 +163,19 @@ class TelnetSession
         return $this->authenticated && $this->client->isConnected();
     }
 
+    public function redactedTranscript(): string
+    {
+        return $this->client->transcript([
+            $this->device->password,
+            $this->device->enable_password,
+        ]);
+    }
+
     public function close(): void
     {
         $wasAuthenticated = $this->authenticated;
         $this->authenticated = false;
+        $this->learnedPrompt = null;
 
         if ($wasAuthenticated && $this->client->isConnected()) {
             $logoutCommand = $this->configString('logout_command', 'exit');
@@ -214,10 +245,18 @@ class TelnetSession
                 failFastPattern: $authFailurePattern,
             );
         } catch (TelnetTimeoutException $e) {
+            Log::warning('Telnet enable timed out', [
+                'device_id' => $this->device->id,
+                'transcript' => $this->redactedTranscript(),
+            ]);
             $this->close();
 
             throw new TelnetTimeoutException($e->getMessage(), previous: $e, phase: 'login');
         } catch (TelnetCommandErrorException $e) {
+            Log::warning('Telnet enable authentication failed', [
+                'device_id' => $this->device->id,
+                'transcript' => $this->redactedTranscript(),
+            ]);
             $this->close();
 
             throw new TelnetAuthenticationException(

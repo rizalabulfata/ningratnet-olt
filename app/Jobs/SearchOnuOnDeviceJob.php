@@ -7,6 +7,7 @@ use App\Domain\Olt\ActionService;
 use App\Domain\Olt\DTO\Onu;
 use App\Models\Device;
 use App\Models\TelegramUser;
+use App\Services\Telegram\DeviceRateLimiter;
 use App\Services\Telegram\TelegramAccessGuard;
 use App\Telegram\Support\SafeTelegramEditor;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -33,12 +34,13 @@ class SearchOnuOnDeviceJob implements ShouldQueue
         public readonly string $query,
         public readonly int $totalDevices,
     ) {
-        $this->onQueue('telnet');
+        $this->onQueue('telnet-bulk');
     }
 
     public function handle(
         ActionService $actionService,
         TelegramAccessGuard $guard,
+        DeviceRateLimiter $deviceLimiter,
         Nutgram $bot,
     ): void {
         $user = TelegramUser::query()->find($this->telegramUserId);
@@ -53,6 +55,7 @@ class SearchOnuOnDeviceJob implements ShouldQueue
 
         try {
             $guard->authorize($user, $device, ActionKey::OnuFind);
+            $deviceLimiter->ensureWithinLimit($device);
             $result = $actionService->run($device, ActionKey::OnuFind, ['query' => $this->query], $user);
 
             if (is_array($result->data)) {

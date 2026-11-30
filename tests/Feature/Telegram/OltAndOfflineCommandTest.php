@@ -57,7 +57,7 @@ test('/olt and /offline dispatch telnet jobs for accessible device and refresh f
     require base_path('routes/telegram.php');
     $bot->hearUpdate(makeTextUpdate($bot, $user->telegram_id, '/olt OLT-JKT-01'))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
         return $job->deviceId === $device->id
             && $job->actionKey === ActionKey::DeviceInfo->value
             && $job->forceFresh === false
@@ -68,7 +68,7 @@ test('/olt and /offline dispatch telnet jobs for accessible device and refresh f
     require base_path('routes/telegram.php');
     $bot->hearUpdate(makeTextUpdate($bot, $user->telegram_id, '/offline OLT-JKT-01'))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
         return $job->deviceId === $device->id
             && $job->actionKey === ActionKey::OnuOffline->value;
     });
@@ -77,7 +77,7 @@ test('/olt and /offline dispatch telnet jobs for accessible device and refresh f
     require base_path('routes/telegram.php');
     $bot->hearUpdate(makeCallbackUpdate($bot, $user->telegram_id, "d:{$device->id}:ref"))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
         return $job->deviceId === $device->id
             && $job->actionKey === ActionKey::DeviceInfo->value
             && $job->forceFresh === true;

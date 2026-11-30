@@ -3,6 +3,7 @@
 namespace App\Telegram\Handlers;
 
 use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Enums\DeviceType;
 use App\Models\Device;
 use App\Models\TelegramUser;
@@ -95,14 +96,11 @@ class OnuCommandHandler
             return;
         }
 
-        $params = ['onu' => $parts[1]];
+        $identifier = isset($parts[2])
+            ? OnuIdentifier::parse($parts[2], $parts[1])
+            : OnuIdentifier::parse($parts[1]);
 
-        if (isset($parts[2])) {
-            $params = ['port' => $parts[1], 'onu' => $parts[2]];
-        } elseif (str_contains($parts[1], ':')) {
-            [$port] = explode(':', $parts[1], 2);
-            $params['port'] = $port;
-        }
+        $params = $identifier->toParams(legacyOnuIsIndex: false);
 
         $this->dispatcher->dispatch(
             bot: $bot,

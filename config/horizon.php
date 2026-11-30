@@ -203,8 +203,8 @@ return [
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
             'memory' => 128,
             'tries' => 3,
             'timeout' => 60,
@@ -216,21 +216,34 @@ return [
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
             'memory' => 128,
             'tries' => 3,
             'timeout' => 60,
             'nice' => 0,
         ],
-        'supervisor-telnet' => [
+        'supervisor-telnet-interactive' => [
             'connection' => 'redis',
-            'queue' => ['telnet'],
+            'queue' => ['telnet-interactive', 'telnet'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
+            'memory' => 128,
+            'tries' => 1,
+            'timeout' => 120,
+            'nice' => 0,
+        ],
+        'supervisor-telnet-bulk' => [
+            'connection' => 'redis',
+            'queue' => ['telnet-bulk'],
+            'balance' => 'auto',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
             'memory' => 128,
             'tries' => 1,
             'timeout' => 180,
@@ -250,10 +263,30 @@ return [
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
-            'supervisor-telnet' => [
-                'maxProcesses' => 10,
+            'supervisor-telnet-interactive' => [
+                'maxProcesses' => 6,
                 'balanceMaxShift' => 2,
                 'balanceCooldown' => 3,
+            ],
+            'supervisor-telnet-bulk' => [
+                'maxProcesses' => 4,
+                'balanceMaxShift' => 1,
+                'balanceCooldown' => 3,
+            ],
+        ],
+
+        'staging' => [
+            'supervisor-default' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-telegram' => [
+                'maxProcesses' => 2,
+            ],
+            'supervisor-telnet-interactive' => [
+                'maxProcesses' => 3,
+            ],
+            'supervisor-telnet-bulk' => [
+                'maxProcesses' => 2,
             ],
         ],
 
@@ -264,8 +297,11 @@ return [
             'supervisor-telegram' => [
                 'maxProcesses' => 2,
             ],
-            'supervisor-telnet' => [
-                'maxProcesses' => 4,
+            'supervisor-telnet-interactive' => [
+                'maxProcesses' => 3,
+            ],
+            'supervisor-telnet-bulk' => [
+                'maxProcesses' => 2,
             ],
         ],
 
@@ -276,7 +312,10 @@ return [
             'supervisor-telegram' => [
                 'maxProcesses' => 1,
             ],
-            'supervisor-telnet' => [
+            'supervisor-telnet-interactive' => [
+                'maxProcesses' => 1,
+            ],
+            'supervisor-telnet-bulk' => [
                 'maxProcesses' => 1,
             ],
         ],

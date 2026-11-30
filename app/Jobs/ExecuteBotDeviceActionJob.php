@@ -8,6 +8,7 @@ use App\Domain\Olt\Drivers\ActionNotSupportedException;
 use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetAuthenticationException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Models\Device;
 use App\Models\TelegramUser;
@@ -47,7 +48,7 @@ class ExecuteBotDeviceActionJob implements ShouldQueue
         public readonly bool $forceFresh = false,
         public readonly bool $withDeviceActionsKeyboard = false,
     ) {
-        $this->onQueue('telnet');
+        $this->onQueue('telnet-interactive');
     }
 
     public function handle(
@@ -118,6 +119,8 @@ class ExecuteBotDeviceActionJob implements ShouldQueue
             $this->editError($bot, "⚠️ Action <code>{$action->value}</code> is not supported on <b>{$deviceName}</b>.");
         } catch (CircuitBreakerOpenException) {
             $this->editError($bot, "🔌 Device <b>{$deviceName}</b> is currently offline (circuit breaker open).");
+        } catch (TelnetSlotTimeoutException) {
+            $this->editError($bot, "⏳ Device <b>{$deviceName}</b> is busy, please try again shortly.");
         } catch (TelnetTimeoutException) {
             $this->editError($bot, "⏱️ Timed out waiting for response from <b>{$deviceName}</b>.");
         } catch (TelnetAuthenticationException) {

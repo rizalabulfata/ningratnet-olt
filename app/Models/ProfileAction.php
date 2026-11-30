@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  * @property bool $is_write
  * @property int $cache_ttl
  * @property ProfileActionStatus $status
+ * @property string|null $success_pattern
+ * @property string|null $failure_pattern
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -30,6 +32,8 @@ use Illuminate\Support\Carbon;
     'is_write',
     'cache_ttl',
     'status',
+    'success_pattern',
+    'failure_pattern',
 ])]
 class ProfileAction extends Model
 {

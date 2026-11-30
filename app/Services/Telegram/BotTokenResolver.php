@@ -3,23 +3,21 @@
 namespace App\Services\Telegram;
 
 use App\Models\Setting;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class BotTokenResolver
 {
+    public const string TOKEN_CACHE_KEY = 'telegram:bot_token';
+
+    public const string WEBHOOK_SECRET_CACHE_KEY = 'telegram:webhook_secret';
+
     public function resolveToken(): ?string
     {
-        try {
-            if (Schema::hasTable('settings')) {
-                $settingToken = Setting::get('bot.token');
+        $settingToken = $this->resolveCachedSetting(self::TOKEN_CACHE_KEY, 'bot.token');
 
-                if (is_string($settingToken) && $settingToken !== '') {
-                    return $settingToken;
-                }
-            }
-        } catch (Throwable) {
-            // Fall back to config when DB is unavailable
+        if ($settingToken !== null) {
+            return $settingToken;
         }
 
         $configToken = config('olt.telegram.token') ?? config('nutgram.token');
@@ -29,20 +27,32 @@ class BotTokenResolver
 
     public function resolveWebhookSecret(): ?string
     {
-        try {
-            if (Schema::hasTable('settings')) {
-                $settingSecret = Setting::get('bot.webhook_secret');
+        $settingSecret = $this->resolveCachedSetting(self::WEBHOOK_SECRET_CACHE_KEY, 'bot.webhook_secret');
 
-                if (is_string($settingSecret) && $settingSecret !== '') {
-                    return $settingSecret;
-                }
-            }
-        } catch (Throwable) {
-            // Fall back to config when DB is unavailable
+        if ($settingSecret !== null) {
+            return $settingSecret;
         }
 
         $configSecret = config('olt.telegram.webhook_secret');
 
         return is_string($configSecret) && $configSecret !== '' ? $configSecret : null;
+    }
+
+    private function resolveCachedSetting(string $cacheKey, string $settingKey): ?string
+    {
+        try {
+            /** @var array{value: string|null} $cached */
+            $cached = Cache::remember($cacheKey, 60, static function () use ($settingKey): array {
+                $value = Setting::get($settingKey);
+
+                return [
+                    'value' => is_string($value) && $value !== '' ? $value : null,
+                ];
+            });
+
+            return $cached['value'] ?? null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

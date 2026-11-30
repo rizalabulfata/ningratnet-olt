@@ -39,7 +39,7 @@ test('/ports and /alarms dispatch jobs for accessible devices', function () {
     require base_path('routes/telegram.php');
     $bot->hearUpdate(deviceCmdUpdate($bot, $user->telegram_id, '/ports SW-CORE-01'))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($switch): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($switch): bool {
         return $job->deviceId === $switch->id && $job->actionKey === ActionKey::PortList->value;
     });
 
@@ -47,7 +47,7 @@ test('/ports and /alarms dispatch jobs for accessible devices', function () {
     require base_path('routes/telegram.php');
     $bot->hearUpdate(deviceCmdUpdate($bot, $user->telegram_id, '/alarms OLT-CORE-01'))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($olt): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($olt): bool {
         return $job->deviceId === $olt->id && $job->actionKey === ActionKey::DeviceAlarms->value;
     });
 });

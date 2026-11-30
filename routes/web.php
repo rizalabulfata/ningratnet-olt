@@ -82,6 +82,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:devices.testConnection')
         ->name('devices.test-connection');
 
+    Route::post('devices/{device}/reset-breaker', [DeviceController::class, 'resetBreaker'])
+        ->middleware('can:devices.update')
+        ->name('devices.reset-breaker');
+
     Route::get('command-profiles', [CommandProfileController::class, 'index'])
         ->middleware('can:profiles.viewAny')
         ->name('command-profiles.index');

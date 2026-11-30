@@ -54,7 +54,7 @@ test('ExecuteBotDeviceActionJob has tries=1, uses telnet queue, and edits messag
     );
 
     expect($job->tries)->toBe(1)
-        ->and($job->queue)->toBe('telnet');
+        ->and($job->queue)->toBe('telnet-interactive');
 
     $bot = Nutgram::fake();
     app()->call([$job, 'handle'], ['bot' => $bot]);

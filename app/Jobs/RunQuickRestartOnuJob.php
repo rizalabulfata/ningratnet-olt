@@ -5,13 +5,17 @@ namespace App\Jobs;
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
 use App\Domain\Olt\Drivers\ActionNotSupportedException;
+use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Models\OnuInventory;
 use App\Models\Setting;
 use App\Models\TelegramUser;
+use App\Services\Telegram\DeviceRateLimiter;
 use App\Services\Telegram\TelegramAccessGuard;
+use App\Services\Telegram\TelegramRateLimitException;
 use App\Telegram\Formatters\OnuRestartFormatter;
 use App\Telegram\Keyboards\CallbackData;
 use App\Telegram\Support\SafeTelegramEditor;
@@ -38,12 +42,13 @@ class RunQuickRestartOnuJob implements ShouldQueue
         public readonly int $telegramUserId,
         public readonly int $inventoryId,
     ) {
-        $this->onQueue('telnet');
+        $this->onQueue('telnet-interactive');
     }
 
     public function handle(
         ActionService $actionService,
         TelegramAccessGuard $guard,
+        DeviceRateLimiter $deviceLimiter,
         OnuRestartFormatter $formatter,
         Nutgram $bot,
     ): void {
@@ -75,6 +80,7 @@ class RunQuickRestartOnuJob implements ShouldQueue
         $reason = '';
 
         try {
+            $deviceLimiter->ensureWithinLimit($device);
             $actionService->run($device, ActionKey::OnuReboot, $params, $user, true);
             $succeeded = true;
 
@@ -83,8 +89,12 @@ class RunQuickRestartOnuJob implements ShouldQueue
             if ($cooldown > 0) {
                 Cache::put("tg:restart_cd:{$inventory->id}", time() + $cooldown, $cooldown);
             }
+        } catch (TelegramRateLimitException $e) {
+            $reason = '⏳ '.$e->getMessage();
         } catch (ActionNotSupportedException) {
             $reason = __('bot.errors.unsupported', locale: $locale);
+        } catch (TelnetSlotTimeoutException) {
+            $reason = '⏳ Perangkat sedang sibuk, silakan coba lagi.';
         } catch (TelnetTimeoutException) {
             $reason = __('bot.errors.telnet_timeout', locale: $locale);
         } catch (TelnetConnectionException|CircuitBreakerOpenException) {
@@ -140,21 +150,7 @@ class RunQuickRestartOnuJob implements ShouldQueue
      */
     private function buildOnuParams(OnuInventory $inventory): array
     {
-        $onuId = $inventory->onu_id;
-        $port = $inventory->pon_port ?? '';
-        $onuNum = $onuId;
-
-        if (str_contains($onuId, ':')) {
-            [$parsedPort, $parsedNum] = explode(':', $onuId, 2);
-            $port = $port !== '' ? $port : $parsedPort;
-            $onuNum = $parsedNum;
-        }
-
-        return [
-            'port' => $port,
-            'onu' => $onuNum,
-            'onu_id' => $onuId,
-        ];
+        return OnuIdentifier::parse($inventory->onu_id, $inventory->pon_port)->toParams();
     }
 
     public function failed(?Throwable $exception): void

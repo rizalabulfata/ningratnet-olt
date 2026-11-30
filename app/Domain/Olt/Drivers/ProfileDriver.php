@@ -4,6 +4,7 @@ namespace App\Domain\Olt\Drivers;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\DTO\ActionResult;
+use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\Parsers\DtoMapper;
 use App\Domain\Olt\Parsers\ParserFactory;
 use App\Domain\Olt\Profiles\ProfileResolver;
@@ -13,6 +14,7 @@ use App\Domain\Olt\Templates\CommandTemplateRenderer;
 use App\Enums\ProfileActionStatus;
 use App\Models\Device;
 use App\Models\ProfileAction;
+use Illuminate\Support\Facades\Cache;
 
 class ProfileDriver implements OltDriver
 {
@@ -38,7 +40,7 @@ class ProfileDriver implements OltDriver
     /**
      * @param  array<string, scalar|null>  $params
      */
-    public function execute(Device $device, ActionKey $action, array $params = []): ActionResult
+    public function execute(Device $device, ActionKey $action, array $params = [], bool $forceFresh = false): ActionResult
     {
         $resolved = $this->profileResolver->resolveForDevice($device);
         $profileAction = $resolved?->action($action);
@@ -54,21 +56,38 @@ class ProfileDriver implements OltDriver
             : $this->renderer->renderMany($profileAction->commands, $params);
 
         $start = hrtime(true);
+        $rawCacheTtl = ! $action->isWrite() ? max(0, $profileAction->cache_ttl) : 0;
+        $rawCacheKey = 'olt:raw:'.$device->id.':'.md5(implode("\n", $commands));
+        $cachedRaw = (! $forceFresh && $rawCacheTtl > 0) ? Cache::get($rawCacheKey) : null;
 
-        $rawOutput = $this->sessionPool->withSession(
-            device: $device,
-            loginConfig: $resolved->login,
-            timeouts: $resolved->timeouts,
-            callback: static function (TelnetSession $session) use ($commands): string {
-                $outputs = [];
+        if (is_string($cachedRaw)) {
+            $rawOutput = $cachedRaw;
+        } else {
+            $actionTimeout = min(
+                90.0,
+                (float) ($resolved->timeouts['action'] ?? max(30.0, count($commands) * (float) ($resolved->timeouts['command'] ?? 15.0))),
+            );
+            $actionDeadline = microtime(true) + $actionTimeout;
 
-                foreach ($commands as $command) {
-                    $outputs[] = $session->run($command);
-                }
+            $rawOutput = $this->sessionPool->withSession(
+                device: $device,
+                loginConfig: $resolved->login,
+                timeouts: array_merge($resolved->timeouts, ['action' => $actionTimeout]),
+                callback: static function (TelnetSession $session) use ($commands, $actionDeadline): string {
+                    $outputs = [];
 
-                return implode("\n", array_filter($outputs, static fn (string $out): bool => $out !== ''));
-            },
-        );
+                    foreach ($commands as $command) {
+                        $outputs[] = $session->run($command, $actionDeadline);
+                    }
+
+                    return implode("\n", array_filter($outputs, static fn (string $out): bool => $out !== ''));
+                },
+            );
+
+            if ($rawCacheTtl > 0) {
+                Cache::put($rawCacheKey, $rawOutput, $rawCacheTtl);
+            }
+        }
 
         $durationMs = (int) round((hrtime(true) - $start) / 1_000_000);
 
@@ -76,7 +95,10 @@ class ProfileDriver implements OltDriver
             ? $this->parserFactory->parse($rawOutput, $profileAction->parser)
             : [];
 
-        return $this->dtoMapper->map($action, $parsed, $rawOutput, $durationMs, $params);
+        $result = $this->dtoMapper->map($action, $parsed, $rawOutput, $durationMs, $params);
+        $result = $this->filterByPortIfNeeded($action, $profileAction, $result, $params);
+
+        return $this->validateWriteResult($action, $profileAction, $result, $rawOutput, $durationMs);
     }
 
     /**
@@ -132,11 +154,18 @@ class ProfileDriver implements OltDriver
             return [];
         }
 
+        $totalCommands = array_sum(array_map(static fn (array $item): int => count($item['commands']), $prepared));
+        $actionTimeout = min(
+            90.0,
+            (float) ($resolved->timeouts['action'] ?? max(30.0, $totalCommands * (float) ($resolved->timeouts['command'] ?? 15.0))),
+        );
+        $actionDeadline = microtime(true) + $actionTimeout;
+
         $rawOutputs = $this->sessionPool->withSession(
             device: $device,
             loginConfig: $resolved->login,
-            timeouts: $resolved->timeouts,
-            callback: static function (TelnetSession $session) use ($prepared): array {
+            timeouts: array_merge($resolved->timeouts, ['action' => $actionTimeout]),
+            callback: static function (TelnetSession $session) use ($prepared, $actionDeadline): array {
                 $byAction = [];
 
                 foreach ($prepared as $item) {
@@ -144,7 +173,7 @@ class ProfileDriver implements OltDriver
                     $outputs = [];
 
                     foreach ($item['commands'] as $command) {
-                        $outputs[] = $session->run($command);
+                        $outputs[] = $session->run($command, $actionDeadline);
                     }
 
                     $byAction[$item['action']->value] = [
@@ -169,10 +198,108 @@ class ProfileDriver implements OltDriver
                 ? $this->parserFactory->parse($rawOutput, $parserConfig)
                 : [];
 
-            $results[$key] = $this->dtoMapper->map($item['action'], $parsed, $rawOutput, $durationMs, $item['params']);
+            $mapped = $this->dtoMapper->map($item['action'], $parsed, $rawOutput, $durationMs, $item['params']);
+            $mapped = $this->filterByPortIfNeeded($item['action'], $item['profileAction'], $mapped, $item['params']);
+
+            $results[$key] = $this->validateWriteResult($item['action'], $item['profileAction'], $mapped, $rawOutput, $durationMs);
         }
 
         return $results;
+    }
+
+    /**
+     * @param  array<string, scalar|null>  $params
+     */
+    private function filterByPortIfNeeded(
+        ActionKey $action,
+        ProfileAction $profileAction,
+        ActionResult $result,
+        array $params,
+    ): ActionResult {
+        if (! in_array($action, [ActionKey::OnuList, ActionKey::OnuOffline], true)) {
+            return $result;
+        }
+
+        $requestedPort = isset($params['port']) && is_string($params['port']) ? trim($params['port']) : '';
+
+        if ($requestedPort === '' || ! is_array($result->data)) {
+            return $result;
+        }
+
+        foreach ($profileAction->commands as $template) {
+            if (is_string($template) && str_contains($template, '{port}')) {
+                return $result;
+            }
+        }
+
+        $filtered = array_values(array_filter(
+            $result->data,
+            static function (mixed $item) use ($requestedPort): bool {
+                if (! $item instanceof Onu) {
+                    return true;
+                }
+
+                if ($item->ponPort !== null && $item->ponPort !== '') {
+                    return $item->ponPort === $requestedPort;
+                }
+
+                return str_starts_with($item->id, $requestedPort.':');
+            },
+        ));
+
+        return new ActionResult(
+            action: $result->action,
+            success: $result->success,
+            data: $filtered,
+            partial: $result->partial,
+            rawOutput: $result->rawOutput,
+            error: $result->error,
+            cached: $result->cached,
+            ageSeconds: $result->ageSeconds,
+            durationMs: $result->durationMs,
+        );
+    }
+
+    private function validateWriteResult(
+        ActionKey $action,
+        ProfileAction $profileAction,
+        ActionResult $result,
+        string $rawOutput,
+        int $durationMs,
+    ): ActionResult {
+        if (! $action->isWrite()) {
+            return $result;
+        }
+
+        $failurePattern = is_string($profileAction->failure_pattern) ? trim($profileAction->failure_pattern) : '';
+
+        if ($failurePattern !== '' && preg_match($failurePattern, $rawOutput) === 1) {
+            return new ActionResult(
+                action: $action,
+                success: false,
+                data: $result->data,
+                partial: false,
+                rawOutput: $rawOutput,
+                error: 'Device reported write command failure.',
+                durationMs: $durationMs,
+            );
+        }
+
+        $successPattern = is_string($profileAction->success_pattern) ? trim($profileAction->success_pattern) : '';
+
+        if ($successPattern !== '' && preg_match($successPattern, $rawOutput) !== 1) {
+            return new ActionResult(
+                action: $action,
+                success: false,
+                data: $result->data,
+                partial: true,
+                rawOutput: $rawOutput,
+                error: 'Write command outcome could not be verified.',
+                durationMs: $durationMs,
+            );
+        }
+
+        return $result;
     }
 
     public function isActionAllowed(Device $device, ?ProfileAction $action): bool

@@ -45,7 +45,7 @@ test('/onu fans out parallel jobs only for accessible OLTs', function () {
     $bot->hearUpdate(searchUpdate($bot, $user->telegram_id, '/onu ZTEGC1234'))->reply();
 
     Queue::assertCount(2);
-    Queue::assertPushedOn('telnet', SearchOnuOnDeviceJob::class);
+    Queue::assertPushedOn('telnet-bulk', SearchOnuOnDeviceJob::class);
     Queue::assertNotPushed(SearchOnuOnDeviceJob::class, fn (SearchOnuOnDeviceJob $job): bool => $job->deviceId === $unscoped->id);
 });
 

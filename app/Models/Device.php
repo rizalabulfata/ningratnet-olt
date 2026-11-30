@@ -32,6 +32,10 @@ use Illuminate\Support\Carbon;
  * @property DeviceStatus $status
  * @property bool $is_active
  * @property bool $allow_unverified
+ * @property int|null $inventory_sync_minutes
+ * @property string|null $inventory_status
+ * @property int|null $last_sync_duration_ms
+ * @property string|null $last_sync_error
  * @property array<int, string>|null $tags
  * @property Carbon|null $last_seen_at
  * @property string|null $last_error
@@ -56,6 +60,10 @@ use Illuminate\Support\Carbon;
     'status',
     'is_active',
     'allow_unverified',
+    'inventory_sync_minutes',
+    'inventory_status',
+    'last_sync_duration_ms',
+    'last_sync_error',
     'tags',
     'last_seen_at',
     'last_error',
@@ -79,6 +87,8 @@ class Device extends Model
             'status' => DeviceStatus::class,
             'is_active' => 'boolean',
             'allow_unverified' => 'boolean',
+            'inventory_sync_minutes' => 'integer',
+            'last_sync_duration_ms' => 'integer',
             'port' => 'integer',
             'max_sessions' => 'integer',
             'tags' => 'array',

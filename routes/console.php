@@ -9,4 +9,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::job(new SyncOnuInventoryJob)->dailyAt('02:00');
+Schedule::job(new SyncOnuInventoryJob)->everyTenMinutes()->withoutOverlapping(15);
+Schedule::command('telegram:sweep-stuck-messages')->everyMinute()->withoutOverlapping();

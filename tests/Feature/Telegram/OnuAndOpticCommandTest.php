@@ -40,7 +40,7 @@ test('/onustatus and /optic parse arguments and dispatch telnet jobs', function 
     require base_path('routes/telegram.php');
     $bot->hearUpdate(onuUpdate($bot, $user->telegram_id, '/onustatus OLT-ZTE-1 1/1/2'))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
         return $job->deviceId === $device->id
             && $job->actionKey === ActionKey::OnuList->value
             && $job->params === ['port' => '1/1/2'];
@@ -50,10 +50,13 @@ test('/onustatus and /optic parse arguments and dispatch telnet jobs', function 
     require base_path('routes/telegram.php');
     $bot->hearUpdate(onuUpdate($bot, $user->telegram_id, '/optic OLT-ZTE-1 1/1/2:5'))->reply();
 
-    Queue::assertPushedOn('telnet', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
+    Queue::assertPushedOn('telnet-interactive', ExecuteBotDeviceActionJob::class, function (ExecuteBotDeviceActionJob $job) use ($device): bool {
         return $job->deviceId === $device->id
             && $job->actionKey === ActionKey::OnuOptical->value
-            && $job->params === ['onu' => '1/1/2:5', 'port' => '1/1/2'];
+            && ($job->params['onu'] ?? null) === '1/1/2:5'
+            && ($job->params['port'] ?? null) === '1/1/2'
+            && ($job->params['onu_id'] ?? null) === '1/1/2:5'
+            && ($job->params['onu_index'] ?? null) === '5';
     });
 });
 

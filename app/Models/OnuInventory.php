@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $distance
  * @property string|null $reason
  * @property Carbon|null $synced_at
+ * @property Carbon|null $missing_since
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
     'distance',
     'reason',
     'synced_at',
+    'missing_since',
 ])]
 class OnuInventory extends Model
 {
@@ -54,6 +56,7 @@ class OnuInventory extends Model
             'tx_power' => 'float',
             'distance' => 'integer',
             'synced_at' => 'datetime',
+            'missing_since' => 'datetime',
         ];
     }
 

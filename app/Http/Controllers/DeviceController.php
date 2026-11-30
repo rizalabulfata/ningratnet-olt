@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Telnet\CircuitBreaker;
 use App\Enums\DeviceStatus;
 use App\Enums\DeviceType;
 use App\Http\Requests\DeviceRequest;
@@ -273,6 +274,30 @@ class DeviceController extends Controller
         return redirect()
             ->route('devices.index')
             ->with('success', "Device '{$name}' deleted.");
+    }
+
+    public function resetBreaker(Request $request, Device $device, CircuitBreaker $circuitBreaker): RedirectResponse
+    {
+        $circuitBreaker->reset($device);
+
+        $device->forceFill([
+            'status' => $device->last_seen_at !== null ? DeviceStatus::Online : DeviceStatus::Unknown,
+            'last_error' => null,
+        ])->save();
+
+        $actor = $request->user();
+
+        CommandLog::query()->create([
+            'actor_type' => $actor?->getMorphClass(),
+            'actor_id' => $actor?->getKey(),
+            'device_id' => $device->id,
+            'action_key' => 'breaker.reset',
+            'command' => 'devices.reset-breaker',
+            'status' => 'success',
+            'duration_ms' => 0,
+        ]);
+
+        return back()->with('success', "Circuit breaker reset for {$device->name}.");
     }
 
     /**

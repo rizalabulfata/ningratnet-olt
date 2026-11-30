@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Telegram\BotTokenResolver;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -84,12 +85,23 @@ class Setting extends Model
         );
 
         Cache::forget(self::cacheKey($key));
+        self::forgetDerivedCaches($key);
     }
 
     public static function forget(string $key): void
     {
         self::query()->where('key', $key)->delete();
         Cache::forget(self::cacheKey($key));
+        self::forgetDerivedCaches($key);
+    }
+
+    private static function forgetDerivedCaches(string $key): void
+    {
+        if ($key === 'bot.token') {
+            Cache::forget(BotTokenResolver::TOKEN_CACHE_KEY);
+        } elseif ($key === 'bot.webhook_secret') {
+            Cache::forget(BotTokenResolver::WEBHOOK_SECRET_CACHE_KEY);
+        }
     }
 
     private static function cacheKey(string $key): string

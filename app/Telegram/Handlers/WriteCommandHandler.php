@@ -3,6 +3,8 @@
 namespace App\Telegram\Handlers;
 
 use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\DTO\OnuIdentifier;
+use App\Models\Setting;
 use App\Models\TelegramUser;
 use App\Services\Telegram\TelegramAccessGuard;
 use App\Telegram\Keyboards\CallbackData;
@@ -110,10 +112,7 @@ class WriteCommandHandler
 
         $bot->answerCallbackQuery();
 
-        $params = ['onu' => $onu];
-        if ($port !== null && $port !== '') {
-            $params['port'] = $port;
-        }
+        $params = OnuIdentifier::parse($onu, $port !== '' ? $port : null)->toParams(legacyOnuIsIndex: false);
 
         $this->dispatcher->dispatch(
             bot: $bot,
@@ -159,6 +158,16 @@ class WriteCommandHandler
         }
 
         $command = trim($matches[2]);
+        $denyPattern = (string) Setting::get(
+            'bot.raw_deny_pattern',
+            '/\b(reload|reboot|erase|write\s+erase|delete|format|shutdown|reset\s+saved-configuration|factory-reset)\b/i',
+        );
+
+        if ($denyPattern !== '' && preg_match($denyPattern, $command) === 1) {
+            $bot->sendMessage('⛔ Command blocked by safety policy.');
+
+            return;
+        }
 
         $this->dispatcher->dispatch(
             bot: $bot,

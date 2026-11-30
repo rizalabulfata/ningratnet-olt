@@ -8,6 +8,7 @@ use App\Models\Device;
 use App\Models\TelegramUser;
 use App\Services\Telegram\TelegramAccessDeniedException;
 use App\Services\Telegram\TelegramAccessGuard;
+use App\Telegram\Support\PendingMessageWatchdog;
 use SergiX44\Nutgram\Nutgram;
 
 class BotActionDispatcher
@@ -67,6 +68,8 @@ class BotActionDispatcher
         if ($messageId === null) {
             return;
         }
+
+        PendingMessageWatchdog::register((int) $chatId, (int) $messageId, 120);
 
         ExecuteBotDeviceActionJob::dispatch(
             chatId: (int) $chatId,

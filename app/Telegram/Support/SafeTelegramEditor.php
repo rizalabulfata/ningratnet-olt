@@ -22,6 +22,8 @@ class SafeTelegramEditor
         ?string $parseMode = null,
         ?InlineKeyboardMarkup $replyMarkup = null,
     ): ?Message {
+        PendingMessageWatchdog::resolve((int) $chatId, $messageId);
+
         try {
             return $bot->editMessageText(
                 text: mb_substr($text, 0, 4096),

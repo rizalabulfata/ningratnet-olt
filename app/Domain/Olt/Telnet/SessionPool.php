@@ -40,7 +40,11 @@ class SessionPool
         callable $callback,
         int $maxWaitSeconds = 10,
     ): mixed {
-        $lock = $this->acquireSlotLock($device, $maxWaitSeconds);
+        $leaseSeconds = max(
+            $this->lockLeaseSeconds,
+            min(180, (int) ceil((float) ($timeouts['action'] ?? ($timeouts['command'] ?? 30))) + 15),
+        );
+        $lock = $this->acquireSlotLock($device, $maxWaitSeconds, $leaseSeconds);
 
         try {
             $session = $this->acquireSession($device, $loginConfig, $timeouts);
@@ -120,14 +124,15 @@ class SessionPool
         return $session;
     }
 
-    private function acquireSlotLock(Device $device, int $maxWaitSeconds): Lock
+    private function acquireSlotLock(Device $device, int $maxWaitSeconds, ?int $leaseSeconds = null): Lock
     {
         $maxSessions = max(1, $device->max_sessions);
         $deadline = microtime(true) + $maxWaitSeconds;
+        $lease = $leaseSeconds ?? $this->lockLeaseSeconds;
 
         while (true) {
             for ($slot = 0; $slot < $maxSessions; $slot++) {
-                $lock = Cache::lock("olt:device:{$device->id}:slot:{$slot}", $this->lockLeaseSeconds);
+                $lock = Cache::lock("olt:device:{$device->id}:slot:{$slot}", $lease);
 
                 if ($lock->get()) {
                     return $lock;

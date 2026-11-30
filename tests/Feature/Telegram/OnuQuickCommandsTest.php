@@ -172,7 +172,7 @@ test('/cek onu dispatches RunQuickCekOnuJob for matched ONU', function () {
     require base_path('routes/telegram.php');
     $bot->hearUpdate(quickCmdUpdate($bot, $user->telegram_id, '/cek onu MatrialGubug'))->reply();
 
-    Queue::assertPushedOn('telnet', RunQuickCekOnuJob::class, function (RunQuickCekOnuJob $job) use ($inv): bool {
+    Queue::assertPushedOn('telnet-interactive', RunQuickCekOnuJob::class, function (RunQuickCekOnuJob $job) use ($inv): bool {
         return $job->inventoryId === $inv->id;
     });
 });
@@ -206,7 +206,7 @@ test('/restart onu enforces technician role, confirmation, and cooldown', functi
     $bot = Nutgram::fake();
     require base_path('routes/telegram.php');
     $bot->hearUpdate(quickCmdUpdate($bot, $tech->telegram_id, '/restart onu MatrialGubug'))->reply();
-    Queue::assertPushedOn('telnet', RunQuickRestartOnuJob::class);
+    Queue::assertPushedOn('telnet-interactive', RunQuickRestartOnuJob::class);
 
     // Cooldown active -> refuses second restart
     Cache::put("tg:restart_cd:{$inv->id}", time() + 45, 45);
@@ -227,7 +227,7 @@ test('/list onu dispatches RunQuickListOnuJob and paginates', function () {
     require base_path('routes/telegram.php');
     $bot->hearUpdate(quickCmdUpdate($bot, $user->telegram_id, '/list onu OLT-1 0/2'))->reply();
 
-    Queue::assertPushedOn('telnet', RunQuickListOnuJob::class, function (RunQuickListOnuJob $job) use ($olt): bool {
+    Queue::assertPushedOn('telnet-interactive', RunQuickListOnuJob::class, function (RunQuickListOnuJob $job) use ($olt): bool {
         return $job->deviceId === $olt->id && $job->port === '0/2' && $job->page === 1;
     });
 });

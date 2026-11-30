@@ -3,6 +3,7 @@
 namespace App\Domain\Olt\Actions;
 
 use App\Domain\Olt\Telnet\CircuitBreaker;
+use App\Domain\Olt\Telnet\SessionPool;
 use App\Domain\Olt\Telnet\TelnetSession;
 use App\Models\Device;
 use Throwable;
@@ -11,6 +12,7 @@ class TestDeviceConnection
 {
     public function __construct(
         private readonly CircuitBreaker $circuitBreaker = new CircuitBreaker,
+        private readonly SessionPool $sessionPool = new SessionPool,
     ) {}
 
     /**
@@ -30,10 +32,14 @@ class TestDeviceConnection
             'command' => 5.0,
         ];
 
-        $session = new TelnetSession($device, $loginConfig, $timeouts);
-
         try {
-            $session->connect();
+            $this->sessionPool->withSession(
+                device: $device,
+                loginConfig: $loginConfig,
+                timeouts: $timeouts,
+                callback: static fn (TelnetSession $session): bool => $session->isAlive(),
+                maxWaitSeconds: 5,
+            );
             $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
             $this->circuitBreaker->recordSuccess($device);
 
@@ -51,7 +57,7 @@ class TestDeviceConnection
                 'latency_ms' => $latencyMs,
             ];
         } finally {
-            $session->close();
+            $this->sessionPool->closeDevice($device->id);
         }
     }
 

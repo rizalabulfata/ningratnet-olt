@@ -34,9 +34,22 @@ class CircuitBreaker
 
     public function ensureCanAttempt(Device $device): void
     {
-        if (! $this->canAttempt($device)) {
+        $state = $this->state($device);
+
+        if ($state['next_probe_at'] === null) {
+            return;
+        }
+
+        if (Date::now()->getTimestamp() < $state['next_probe_at']) {
             throw new CircuitBreakerOpenException(
                 "Circuit breaker is open for device {$device->name}; skipping connection attempt.",
+            );
+        }
+
+        // Half-open: allow only a single probe concurrently
+        if (! Cache::lock($this->probeLockKey($device), 30)->get()) {
+            throw new CircuitBreakerOpenException(
+                "Circuit breaker is half-open for device {$device->name}; another probe is in progress.",
             );
         }
     }
@@ -57,16 +70,25 @@ class CircuitBreaker
     public function recordSuccess(Device $device): void
     {
         Cache::forget($this->cacheKey($device));
+        Cache::lock($this->probeLockKey($device))->forceRelease();
 
-        $device->forceFill([
-            'status' => DeviceStatus::Online,
-            'last_seen_at' => Date::now(),
-            'last_error' => null,
-        ])->save();
+        $needsUpdate = $device->status !== DeviceStatus::Online
+            || $device->last_error !== null
+            || $device->last_seen_at === null
+            || $device->last_seen_at->lt(Date::now()->subSeconds(60));
+
+        if ($needsUpdate) {
+            $device->forceFill([
+                'status' => DeviceStatus::Online,
+                'last_seen_at' => Date::now(),
+                'last_error' => null,
+            ])->save();
+        }
     }
 
     public function recordFailure(Device $device, string $error): void
     {
+        Cache::lock($this->probeLockKey($device))->forceRelease();
         $state = $this->state($device);
         $failures = $state['failures'] + 1;
         $threshold = $this->threshold();
@@ -123,6 +145,7 @@ class CircuitBreaker
     public function reset(Device $device): void
     {
         Cache::forget($this->cacheKey($device));
+        Cache::lock($this->probeLockKey($device))->forceRelease();
     }
 
     private function threshold(): int
@@ -143,5 +166,10 @@ class CircuitBreaker
     private function cacheKey(Device $device): string
     {
         return "olt:cb:device:{$device->id}";
+    }
+
+    private function probeLockKey(Device $device): string
+    {
+        return "olt:cb:probe:{$device->id}";
     }
 }

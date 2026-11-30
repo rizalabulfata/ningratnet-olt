@@ -196,7 +196,8 @@ test('B1: ActionService::runMany executes ProfileDriver batch and writes logs an
 });
 
 test('C1, C2, C5: timeout alignment, SafeTelegramEditor, and failed() hooks', function () {
-    expect(config('horizon.defaults.supervisor-telnet.timeout'))->toBe(180)
+    expect(config('horizon.defaults.supervisor-telnet-interactive.timeout'))->toBe(120)
+        ->and(config('horizon.defaults.supervisor-telnet-bulk.timeout'))->toBe(180)
         ->and(config('queue.connections.redis.retry_after'))->toBe(210);
 
     $device = Device::factory()->create();

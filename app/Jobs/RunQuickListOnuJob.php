@@ -8,12 +8,15 @@ use App\Domain\Olt\Drivers\ActionNotSupportedException;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Models\Device;
 use App\Models\OnuInventory;
 use App\Models\Setting;
 use App\Models\TelegramUser;
+use App\Services\Telegram\DeviceRateLimiter;
 use App\Services\Telegram\TelegramAccessGuard;
+use App\Services\Telegram\TelegramRateLimitException;
 use App\Telegram\Formatters\OnuListFormatter;
 use App\Telegram\Keyboards\CallbackData;
 use App\Telegram\Support\SafeTelegramEditor;
@@ -42,12 +45,13 @@ class RunQuickListOnuJob implements ShouldQueue
         public readonly int $page = 1,
         public readonly bool $forceFresh = false,
     ) {
-        $this->onQueue('telnet');
+        $this->onQueue('telnet-interactive');
     }
 
     public function handle(
         ActionService $actionService,
         TelegramAccessGuard $guard,
+        DeviceRateLimiter $deviceLimiter,
         OnuListFormatter $formatter,
         Nutgram $bot,
     ): void {
@@ -80,6 +84,7 @@ class RunQuickListOnuJob implements ShouldQueue
         $usedInventoryPower = false;
 
         try {
+            $deviceLimiter->ensureWithinLimit($device);
             $result = $actionService->run($device, ActionKey::OnuList, [], $user, $this->forceFresh);
 
             if (is_array($result->data)) {
@@ -113,12 +118,30 @@ class RunQuickListOnuJob implements ShouldQueue
                     ];
                 }
             }
+        } catch (TelegramRateLimitException $e) {
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
+                text: '⏳ '.$e->getMessage(),
+            );
+
+            return;
         } catch (ActionNotSupportedException) {
             SafeTelegramEditor::editMessageText(
                 bot: $bot,
                 chatId: $this->chatId,
                 messageId: $this->messageId,
                 text: __('bot.errors.unsupported', locale: $locale),
+            );
+
+            return;
+        } catch (TelnetSlotTimeoutException) {
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
+                text: '⏳ Perangkat sedang sibuk, silakan coba lagi.',
             );
 
             return;

@@ -21,6 +21,12 @@ use Illuminate\Support\Carbon;
  * @property int $duration_ms
  * @property string|null $output
  * @property string|null $error
+ * @property string|null $error_class
+ * @property bool $session_reused
+ * @property int|null $connect_ms
+ * @property int|null $login_ms
+ * @property int|null $exec_ms
+ * @property int|null $parse_ms
  * @property Carbon|null $created_at
  */
 #[Fillable([
@@ -33,6 +39,12 @@ use Illuminate\Support\Carbon;
     'duration_ms',
     'output',
     'error',
+    'error_class',
+    'session_reused',
+    'connect_ms',
+    'login_ms',
+    'exec_ms',
+    'parse_ms',
     'created_at',
 ])]
 class CommandLog extends Model
@@ -49,6 +61,11 @@ class CommandLog extends Model
     {
         return [
             'duration_ms' => 'integer',
+            'session_reused' => 'boolean',
+            'connect_ms' => 'integer',
+            'login_ms' => 'integer',
+            'exec_ms' => 'integer',
+            'parse_ms' => 'integer',
             'created_at' => 'datetime',
         ];
     }

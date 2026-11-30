@@ -7,6 +7,7 @@ use App\Domain\Olt\Drivers\ProfileDriver;
 use App\Domain\Olt\DTO\ActionResult;
 use App\Domain\Olt\Profiles\ProfileResolver;
 use App\Domain\Olt\Telnet\CircuitBreaker;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Models\CommandLog;
 use App\Models\Device;
 use Illuminate\Database\Eloquent\Model;
@@ -46,9 +47,41 @@ class ActionService
             }
         }
 
-        $lock = Cache::lock("olt:coalesce:{$cacheKey}", 30);
+        $resolved = $this->profileResolver->resolveForDevice($device);
+        $actionTimeout = (int) ceil((float) ($resolved?->timeouts['action'] ?? 30));
+        $lockLease = max(30, min(120, $actionTimeout + 15));
 
-        return $lock->block(15, function () use ($device, $action, $params, $actor, $forceFresh, $cacheTtl, $cacheKey, $commandSummary): ActionResult {
+        $lock = Cache::lock("olt:coalesce:{$cacheKey}", $lockLease);
+        $acquired = false;
+        $waitDeadline = microtime(true) + 15.0;
+
+        while (true) {
+            if ($lock->get()) {
+                $acquired = true;
+
+                break;
+            }
+
+            if (! $forceFresh && $cacheTtl > 0) {
+                $cachedResult = $this->getCachedResult($cacheKey);
+
+                if ($cachedResult !== null) {
+                    $this->writeLog($device, $action, $commandSummary, 'cached', 0, null, null, $actor);
+
+                    return $cachedResult;
+                }
+            }
+
+            if (microtime(true) >= $waitDeadline) {
+                throw new TelnetSlotTimeoutException(
+                    "Device {$device->name} is busy executing this request; please try again.",
+                );
+            }
+
+            usleep(100_000);
+        }
+
+        try {
             if (! $forceFresh && $cacheTtl > 0) {
                 $cachedResult = $this->getCachedResult($cacheKey);
 
@@ -64,7 +97,18 @@ class ActionService
             try {
                 $this->circuitBreaker->ensureCanAttempt($device);
                 $driver = $this->driverResolver->resolve($device);
-                $result = $driver->execute($device, $action, $params);
+
+                $execute = static fn () => $driver instanceof ProfileDriver
+                    ? $driver->execute($device, $action, $params, $forceFresh)
+                    : $driver->execute($device, $action, $params);
+
+                try {
+                    $result = $execute();
+                } catch (TelnetSlotTimeoutException) {
+                    usleep(250_000);
+                    $result = $execute();
+                }
+
                 $this->circuitBreaker->recordSuccess($device);
 
                 if ($cacheTtl > 0 && $result->success) {
@@ -106,11 +150,16 @@ class ActionService
                     output: null,
                     error: $e->getMessage(),
                     actor: $actor,
+                    errorClass: class_basename($e),
                 );
 
                 throw $e;
             }
-        });
+        } finally {
+            if ($acquired) {
+                $lock->release();
+            }
+        }
     }
 
     /**
@@ -261,6 +310,7 @@ class ActionService
                     output: null,
                     error: $e->getMessage(),
                     actor: $actor,
+                    errorClass: class_basename($e),
                 );
             }
 
@@ -326,6 +376,8 @@ class ActionService
         ?string $output,
         ?string $error,
         ?Model $actor,
+        ?string $errorClass = null,
+        ?int $execMs = null,
     ): void {
         CommandLog::query()->create([
             'actor_type' => $actor?->getMorphClass(),
@@ -337,6 +389,8 @@ class ActionService
             'duration_ms' => $durationMs,
             'output' => $output,
             'error' => $error,
+            'error_class' => $errorClass,
+            'exec_ms' => $execMs,
         ]);
     }
 }
