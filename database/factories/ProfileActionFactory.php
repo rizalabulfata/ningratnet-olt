@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ProfileActionStatus;
 use App\Models\CommandProfile;
 use App\Models\ProfileAction;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -28,6 +29,7 @@ class ProfileActionFactory extends Factory
             ],
             'is_write' => false,
             'cache_ttl' => 60,
+            'status' => ProfileActionStatus::Verified->value,
         ];
     }
 }

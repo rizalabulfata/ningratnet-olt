@@ -3,11 +3,10 @@
 namespace App\Domain\Olt;
 
 use App\Domain\Olt\Drivers\DriverResolver;
+use App\Domain\Olt\Drivers\ProfileDriver;
 use App\Domain\Olt\DTO\ActionResult;
 use App\Domain\Olt\Profiles\ProfileResolver;
 use App\Domain\Olt\Telnet\CircuitBreaker;
-use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
-use App\Domain\Olt\Telnet\Exceptions\TelnetException;
 use App\Models\CommandLog;
 use App\Models\Device;
 use Illuminate\Database\Eloquent\Model;
@@ -92,7 +91,7 @@ class ActionService
 
                 return $result->withCacheMeta(false, 0);
             } catch (Throwable $e) {
-                if ($e instanceof TelnetException && ! ($e instanceof CircuitBreakerOpenException)) {
+                if ($this->circuitBreaker->shouldTrip($e)) {
                     $this->circuitBreaker->recordFailure($device, $e->getMessage());
                 }
 
@@ -112,6 +111,161 @@ class ActionService
                 throw $e;
             }
         });
+    }
+
+    /**
+     * Execute multiple actions on a device, sharing a single Telnet session
+     * when supported by the resolved driver.
+     *
+     * @param  list<array{action: ActionKey, params?: array<string, scalar|null>}>  $requests
+     * @return array<string, ActionResult>
+     */
+    public function runMany(
+        Device $device,
+        array $requests,
+        ?Model $actor = null,
+        bool $forceFresh = false,
+        bool $skipUnsupported = true,
+    ): array {
+        if ($requests === []) {
+            return [];
+        }
+
+        /** @var array<string, ActionResult> $results */
+        $results = [];
+
+        /** @var list<array{action: ActionKey, params: array<string, scalar|null>, cacheTtl: int, cacheKey: string, commandSummary: string}> $pending */
+        $pending = [];
+
+        foreach ($requests as $request) {
+            $action = $request['action'];
+            $params = $request['params'] ?? [];
+            $cacheTtl = $this->resolveCacheTtl($device, $action);
+            $cacheKey = $this->cacheKey($device, $action, $params);
+            $commandSummary = $this->commandSummary($action, $params);
+
+            if (! $forceFresh && $cacheTtl > 0) {
+                $cachedResult = $this->getCachedResult($cacheKey);
+
+                if ($cachedResult !== null) {
+                    $this->writeLog($device, $action, $commandSummary, 'cached', 0, null, null, $actor);
+                    $results[$action->value] = $cachedResult;
+
+                    continue;
+                }
+            }
+
+            $pending[] = [
+                'action' => $action,
+                'params' => $params,
+                'cacheTtl' => $cacheTtl,
+                'cacheKey' => $cacheKey,
+                'commandSummary' => $commandSummary,
+            ];
+        }
+
+        if ($pending === []) {
+            return $results;
+        }
+
+        $driver = $this->driverResolver->resolve($device);
+
+        if (! $driver instanceof ProfileDriver) {
+            foreach ($pending as $item) {
+                if ($skipUnsupported && ! $driver->supports($device, $item['action'])) {
+                    continue;
+                }
+
+                $results[$item['action']->value] = $this->run(
+                    device: $device,
+                    action: $item['action'],
+                    params: $item['params'],
+                    actor: $actor,
+                    forceFresh: $forceFresh,
+                );
+            }
+
+            return $results;
+        }
+
+        $start = hrtime(true);
+
+        try {
+            $this->circuitBreaker->ensureCanAttempt($device);
+
+            $driverRequests = array_map(
+                static fn (array $item): array => [
+                    'action' => $item['action'],
+                    'params' => $item['params'],
+                ],
+                $pending,
+            );
+
+            $batchResults = $driver->executeMany($device, $driverRequests, $skipUnsupported);
+            $this->circuitBreaker->recordSuccess($device);
+
+            $pendingByAction = [];
+            foreach ($pending as $item) {
+                $pendingByAction[$item['action']->value] = $item;
+            }
+
+            foreach ($batchResults as $actionValue => $result) {
+                $item = $pendingByAction[$actionValue] ?? null;
+
+                if ($item === null) {
+                    $results[$actionValue] = $result->withCacheMeta(false, 0);
+
+                    continue;
+                }
+
+                if ($item['cacheTtl'] > 0 && $result->success) {
+                    Cache::put($item['cacheKey'], [
+                        'result' => $result->toArray(),
+                        'stored_at' => Date::now()->getTimestamp(),
+                    ], $item['cacheTtl']);
+                }
+
+                $durationMs = $result->durationMs > 0
+                    ? $result->durationMs
+                    : (int) round((hrtime(true) - $start) / 1_000_000);
+
+                $this->writeLog(
+                    device: $device,
+                    action: $item['action'],
+                    command: $item['commandSummary'],
+                    status: 'success',
+                    durationMs: $durationMs,
+                    output: $result->rawOutput,
+                    error: null,
+                    actor: $actor,
+                );
+
+                $results[$actionValue] = $result->withCacheMeta(false, 0);
+            }
+
+            return $results;
+        } catch (Throwable $e) {
+            if ($this->circuitBreaker->shouldTrip($e)) {
+                $this->circuitBreaker->recordFailure($device, $e->getMessage());
+            }
+
+            $durationMs = (int) round((hrtime(true) - $start) / 1_000_000);
+
+            foreach ($pending as $item) {
+                $this->writeLog(
+                    device: $device,
+                    action: $item['action'],
+                    command: $item['commandSummary'],
+                    status: 'failed',
+                    durationMs: $durationMs,
+                    output: null,
+                    error: $e->getMessage(),
+                    actor: $actor,
+                );
+            }
+
+            throw $e;
+        }
     }
 
     private function resolveCacheTtl(Device $device, ActionKey $action): int

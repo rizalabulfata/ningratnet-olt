@@ -3,6 +3,7 @@
 namespace App\Telegram\Keyboards;
 
 use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\DTO\PonPort;
 use App\Enums\DeviceType;
 use App\Models\Device;
@@ -16,6 +17,7 @@ class TelegramKeyboardBuilder
 {
     public function __construct(
         private readonly TelegramAccessGuard $guard = new TelegramAccessGuard,
+        private readonly DriverResolver $driverResolver = new DriverResolver,
     ) {}
 
     public function mainMenu(TelegramUser $user): InlineKeyboardMarkup
@@ -67,32 +69,40 @@ class TelegramKeyboardBuilder
     {
         $keyboard = InlineKeyboardMarkup::make();
         $id = (string) $device->id;
+        $driver = $this->driverResolver->resolve($device);
 
         if ($device->type === DeviceType::Olt) {
-            $keyboard->addRow(
-                InlineKeyboardButton::make('🔌 PON Ports', callback_data: CallbackData::encode('d', $id, 'pon', '1')),
-                InlineKeyboardButton::make('🔴 Offline ONUs', callback_data: CallbackData::encode('d', $id, 'off', '1')),
-            );
-        } else {
+            $oltRow = [];
+
+            if ($driver->supports($device, ActionKey::PonList)) {
+                $oltRow[] = InlineKeyboardButton::make('🔌 PON Ports', callback_data: CallbackData::encode('d', $id, 'pon', '1'));
+            }
+
+            if ($driver->supports($device, ActionKey::OnuOffline)) {
+                $oltRow[] = InlineKeyboardButton::make('🔴 Offline ONUs', callback_data: CallbackData::encode('d', $id, 'off', '1'));
+            }
+
+            if ($oltRow !== []) {
+                $keyboard->addRow(...$oltRow);
+            }
+        } elseif ($driver->supports($device, ActionKey::PortList)) {
             $keyboard->addRow(
                 InlineKeyboardButton::make('🔌 Switch Ports', callback_data: CallbackData::encode('d', $id, 'ports', '1')),
             );
         }
 
-        $keyboard->addRow(
-            InlineKeyboardButton::make('🚨 Alarms', callback_data: CallbackData::encode('d', $id, 'alm')),
-            InlineKeyboardButton::make('🔄 Refresh', callback_data: CallbackData::encode('d', $id, 'ref')),
-        );
+        $actionRow = [];
 
-        if ($this->guard->canPerformAction($user, ActionKey::OnuReboot)) {
-            $keyboard->addRow(
-                InlineKeyboardButton::make('⬅️ Back to Devices', callback_data: CallbackData::encode('m', 'olts', '1')),
-            );
-        } else {
-            $keyboard->addRow(
-                InlineKeyboardButton::make('⬅️ Back to Devices', callback_data: CallbackData::encode('m', 'olts', '1')),
-            );
+        if ($driver->supports($device, ActionKey::DeviceAlarms)) {
+            $actionRow[] = InlineKeyboardButton::make('🚨 Alarms', callback_data: CallbackData::encode('d', $id, 'alm'));
         }
+
+        $actionRow[] = InlineKeyboardButton::make('🔄 Refresh', callback_data: CallbackData::encode('d', $id, 'ref'));
+        $keyboard->addRow(...$actionRow);
+
+        $keyboard->addRow(
+            InlineKeyboardButton::make('⬅️ Back to Devices', callback_data: CallbackData::encode('m', 'olts', '1')),
+        );
 
         return $keyboard;
     }

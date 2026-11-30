@@ -17,8 +17,10 @@ use App\Services\Telegram\TelegramAccessGuard;
 use App\Services\Telegram\TelegramRateLimitException;
 use App\Telegram\Formatters\TelegramMessageFormatter;
 use App\Telegram\Keyboards\TelegramKeyboardBuilder;
+use App\Telegram\Support\SafeTelegramEditor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Types\Internal\InputFile;
@@ -29,6 +31,8 @@ class ExecuteBotDeviceActionJob implements ShouldQueue
     use Queueable;
 
     public int $tries = 1;
+
+    public int $timeout = 90;
 
     /**
      * @param  array<string, scalar|null>  $params
@@ -58,10 +62,11 @@ class ExecuteBotDeviceActionJob implements ShouldQueue
         $device = Device::query()->find($this->deviceId);
 
         if ($user === null || $device === null) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: '❌ Device or Telegram user not found.',
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
@@ -81,12 +86,13 @@ class ExecuteBotDeviceActionJob implements ShouldQueue
                 ? $keyboards->deviceActions($device, $user)
                 : null;
 
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: $formatted->html,
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
-                parse_mode: 'HTML',
-                reply_markup: $replyMarkup,
+                parseMode: 'HTML',
+                replyMarkup: $replyMarkup,
             );
 
             if ($formatted->hasDocument() && $formatted->documentContent !== null) {
@@ -125,13 +131,33 @@ class ExecuteBotDeviceActionJob implements ShouldQueue
         }
     }
 
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('ExecuteBotDeviceActionJob failed', [
+            'chat_id' => $this->chatId,
+            'message_id' => $this->messageId,
+            'device_id' => $this->deviceId,
+            'action_key' => $this->actionKey,
+            'error' => $exception?->getMessage(),
+        ]);
+
+        SafeTelegramEditor::editMessageText(
+            bot: app(Nutgram::class),
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: '❌ Failed to execute action on device.',
+            parseMode: 'HTML',
+        );
+    }
+
     private function editError(Nutgram $bot, string $html): void
     {
-        $bot->editMessageText(
+        SafeTelegramEditor::editMessageText(
+            bot: $bot,
+            chatId: $this->chatId,
+            messageId: $this->messageId,
             text: $html,
-            chat_id: $this->chatId,
-            message_id: $this->messageId,
-            parse_mode: 'HTML',
+            parseMode: 'HTML',
         );
     }
 

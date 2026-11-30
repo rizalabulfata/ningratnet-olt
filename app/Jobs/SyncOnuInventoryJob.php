@@ -20,6 +20,8 @@ class SyncOnuInventoryJob implements ShouldQueue
 
     public int $tries = 1;
 
+    public int $timeout = 180;
+
     public function __construct(
         public readonly ?int $deviceId = null,
     ) {

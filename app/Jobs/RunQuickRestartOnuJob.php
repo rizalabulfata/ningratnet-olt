@@ -14,9 +14,11 @@ use App\Models\TelegramUser;
 use App\Services\Telegram\TelegramAccessGuard;
 use App\Telegram\Formatters\OnuRestartFormatter;
 use App\Telegram\Keyboards\CallbackData;
+use App\Telegram\Support\SafeTelegramEditor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
@@ -28,7 +30,7 @@ class RunQuickRestartOnuJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 30;
+    public int $timeout = 90;
 
     public function __construct(
         public readonly int $chatId,
@@ -58,10 +60,11 @@ class RunQuickRestartOnuJob implements ShouldQueue
         try {
             $guard->authorize($user, $device, ActionKey::OnuReboot);
         } catch (Throwable) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: __('bot.errors.no_permission', locale: $locale),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
@@ -86,8 +89,8 @@ class RunQuickRestartOnuJob implements ShouldQueue
             $reason = __('bot.errors.telnet_timeout', locale: $locale);
         } catch (TelnetConnectionException|CircuitBreakerOpenException) {
             $reason = __('bot.errors.olt_unreachable', locale: $locale);
-        } catch (Throwable $e) {
-            $reason = $e->getMessage();
+        } catch (Throwable) {
+            $reason = __('bot.errors.olt_unreachable', locale: $locale);
         }
 
         $text = $succeeded
@@ -101,11 +104,12 @@ class RunQuickRestartOnuJob implements ShouldQueue
             ),
         );
 
-        $bot->editMessageText(
-            text: mb_substr($text, 0, 4096),
-            chat_id: $this->chatId,
-            message_id: $this->messageId,
-            reply_markup: $keyboard,
+        SafeTelegramEditor::editMessageText(
+            bot: $bot,
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: $text,
+            replyMarkup: $keyboard,
         );
 
         $notifyGroupId = trim((string) Setting::get('bot.restart_notify_group_id', ''));
@@ -151,5 +155,24 @@ class RunQuickRestartOnuJob implements ShouldQueue
             'onu' => $onuNum,
             'onu_id' => $onuId,
         ];
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('RunQuickRestartOnuJob failed', [
+            'chat_id' => $this->chatId,
+            'message_id' => $this->messageId,
+            'inventory_id' => $this->inventoryId,
+            'error' => $exception?->getMessage(),
+        ]);
+
+        $locale = (string) Setting::get('bot.language', 'id');
+
+        SafeTelegramEditor::editMessageText(
+            bot: app(Nutgram::class),
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: __('bot.errors.olt_unreachable', locale: $locale),
+        );
     }
 }

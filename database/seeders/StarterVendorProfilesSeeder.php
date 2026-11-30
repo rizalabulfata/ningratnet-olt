@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domain\Olt\ActionKey;
+use App\Enums\ProfileActionStatus;
 use App\Models\CommandProfile;
 use App\Models\ProfileAction;
 use Illuminate\Database\Seeder;
@@ -217,6 +218,7 @@ class StarterVendorProfilesSeeder extends Seeder
                 'login' => [
                     'pager_pattern' => '/\.\.press ENTER to next line[^\r\n]*\.\.\s*$/i',
                     'pager_continue' => ' ',
+                    'logout_command' => 'quit',
                     'error_pattern' => '/(%\s*Unrecognized command|%\s*Incomplete command|Error:)/i',
                     'post_login' => ['enable'],
                 ],
@@ -377,13 +379,20 @@ class StarterVendorProfilesSeeder extends Seeder
                 ],
             );
 
+            $actionStatus = str_contains($vendorData['name'], '(Starter)')
+                ? ProfileActionStatus::Unverified->value
+                : ProfileActionStatus::Verified->value;
+
             foreach ($vendorData['actions'] as $actionKey => $definition) {
                 ProfileAction::query()->updateOrCreate(
                     [
                         'command_profile_id' => $profile->id,
                         'action_key' => $actionKey,
                     ],
-                    $definition,
+                    [
+                        'status' => $actionStatus,
+                        ...$definition,
+                    ],
                 );
             }
         }

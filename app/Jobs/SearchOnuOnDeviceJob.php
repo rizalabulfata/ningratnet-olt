@@ -8,9 +8,11 @@ use App\Domain\Olt\DTO\Onu;
 use App\Models\Device;
 use App\Models\TelegramUser;
 use App\Services\Telegram\TelegramAccessGuard;
+use App\Telegram\Support\SafeTelegramEditor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
 use Throwable;
 
@@ -20,7 +22,7 @@ class SearchOnuOnDeviceJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 20;
+    public int $timeout = 60;
 
     public function __construct(
         public readonly string $searchId,
@@ -128,11 +130,31 @@ class SearchOnuOnDeviceJob implements ShouldQueue
             $lines[] = '<i>No matching ONUs found across accessible devices.</i>';
         }
 
-        $bot->editMessageText(
-            text: mb_substr(implode("\n", $lines), 0, 4096),
-            chat_id: $this->chatId,
-            message_id: $this->messageId,
-            parse_mode: 'HTML',
+        SafeTelegramEditor::editMessageText(
+            bot: $bot,
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: implode("\n", $lines),
+            parseMode: 'HTML',
+        );
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('SearchOnuOnDeviceJob failed', [
+            'search_id' => $this->searchId,
+            'chat_id' => $this->chatId,
+            'message_id' => $this->messageId,
+            'device_id' => $this->deviceId,
+            'error' => $exception?->getMessage(),
+        ]);
+
+        SafeTelegramEditor::editMessageText(
+            bot: app(Nutgram::class),
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: '❌ ONU search failed due to a timeout or worker error.',
+            parseMode: 'HTML',
         );
     }
 }

@@ -16,8 +16,10 @@ use App\Models\TelegramUser;
 use App\Services\Telegram\TelegramAccessGuard;
 use App\Telegram\Formatters\OnuListFormatter;
 use App\Telegram\Keyboards\CallbackData;
+use App\Telegram\Support\SafeTelegramEditor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardMarkup;
@@ -29,7 +31,7 @@ class RunQuickListOnuJob implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 30;
+    public int $timeout = 90;
 
     public function __construct(
         public readonly int $chatId,
@@ -58,10 +60,11 @@ class RunQuickListOnuJob implements ShouldQueue
         }
 
         if (! $guard->accessibleDevices($user)->where('devices.id', $device->id)->exists()) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: __('bot.errors.no_permission', locale: $locale),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
@@ -111,44 +114,49 @@ class RunQuickListOnuJob implements ShouldQueue
                 }
             }
         } catch (ActionNotSupportedException) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: __('bot.errors.unsupported', locale: $locale),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
         } catch (TelnetTimeoutException) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: __('bot.errors.telnet_timeout', locale: $locale),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
         } catch (TelnetConnectionException|CircuitBreakerOpenException) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: __('bot.errors.olt_unreachable', locale: $locale),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
-        } catch (Throwable $e) {
-            $bot->editMessageText(
-                text: $e->getMessage(),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
+        } catch (Throwable) {
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
+                text: __('bot.errors.olt_unreachable', locale: $locale),
             );
 
             return;
         }
 
         if ($items === []) {
-            $bot->editMessageText(
+            SafeTelegramEditor::editMessageText(
+                bot: $bot,
+                chatId: $this->chatId,
+                messageId: $this->messageId,
                 text: __('bot.messages.list_empty', locale: $locale),
-                chat_id: $this->chatId,
-                message_id: $this->messageId,
             );
 
             return;
@@ -206,11 +214,31 @@ class RunQuickListOnuJob implements ShouldQueue
 
         $keyboard = InlineKeyboardMarkup::make()->addRow(...$row);
 
-        $bot->editMessageText(
-            text: mb_substr($text, 0, 4096),
-            chat_id: $this->chatId,
-            message_id: $this->messageId,
-            reply_markup: $keyboard,
+        SafeTelegramEditor::editMessageText(
+            bot: $bot,
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: $text,
+            replyMarkup: $keyboard,
+        );
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('RunQuickListOnuJob failed', [
+            'chat_id' => $this->chatId,
+            'message_id' => $this->messageId,
+            'device_id' => $this->deviceId,
+            'error' => $exception?->getMessage(),
+        ]);
+
+        $locale = (string) Setting::get('bot.language', 'id');
+
+        SafeTelegramEditor::editMessageText(
+            bot: app(Nutgram::class),
+            chatId: $this->chatId,
+            messageId: $this->messageId,
+            text: __('bot.errors.olt_unreachable', locale: $locale),
         );
     }
 }

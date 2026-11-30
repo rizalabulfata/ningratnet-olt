@@ -3,10 +3,15 @@
 namespace App\Domain\Olt\Telnet;
 
 use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetAuthenticationException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Enums\DeviceStatus;
 use App\Models\Device;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use Throwable;
 
 class CircuitBreaker
 {
@@ -34,6 +39,19 @@ class CircuitBreaker
                 "Circuit breaker is open for device {$device->name}; skipping connection attempt.",
             );
         }
+    }
+
+    public function shouldTrip(Throwable $exception): bool
+    {
+        if ($exception instanceof TelnetConnectionException || $exception instanceof TelnetAuthenticationException) {
+            return true;
+        }
+
+        if ($exception instanceof TelnetTimeoutException && ! ($exception instanceof TelnetSlotTimeoutException)) {
+            return in_array($exception->phase, ['connect', 'login'], true);
+        }
+
+        return false;
     }
 
     public function recordSuccess(Device $device): void

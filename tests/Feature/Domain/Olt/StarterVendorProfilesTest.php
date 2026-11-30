@@ -16,7 +16,10 @@ test('starter vendor profiles extend Generic, carry starter label, and parse fix
     $parserFactory = new ParserFactory;
     $dtoMapper = new DtoMapper;
 
-    $profiles = CommandProfile::query()->where('is_system', false)->get();
+    $allNonSystem = CommandProfile::query()->where('is_system', false)->get();
+    expect($allNonSystem)->toHaveCount(7);
+
+    $profiles = $allNonSystem->filter(fn (CommandProfile $p): bool => str_contains($p->name, '(Starter)'));
     expect($profiles)->toHaveCount(4);
 
     foreach ($profiles as $profile) {

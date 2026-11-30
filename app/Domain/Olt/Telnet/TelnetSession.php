@@ -5,7 +5,10 @@ namespace App\Domain\Olt\Telnet;
 use App\Domain\Olt\Telnet\Exceptions\TelnetAuthenticationException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetCommandErrorException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Models\Device;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class TelnetSession
 {
@@ -50,19 +53,19 @@ class TelnetSession
             '/(Authentication failed|Login invalid|Login incorrect|Access denied|Bad password|% Incorrect passwd)/i',
         );
 
-        $this->reader->readUntil($this->client, $usernamePrompt, $loginTimeout, pagerPattern: null);
-        $this->client->writeLine($this->device->username);
-
-        $this->reader->readUntil($this->client, $passwordPrompt, $loginTimeout, pagerPattern: null);
-        $this->client->writeLine($this->device->password);
-
-        $accessPrompt = $this->loginConfig['access_password_prompt'] ?? null;
-
-        if (is_string($accessPrompt) && $accessPrompt !== '') {
-            $this->performAccessVerification($accessPrompt, $loginTimeout, $authFailurePattern);
-        }
-
         try {
+            $this->reader->readUntil($this->client, $usernamePrompt, $loginTimeout, pagerPattern: null);
+            $this->client->writeLine($this->device->username);
+
+            $this->reader->readUntil($this->client, $passwordPrompt, $loginTimeout, pagerPattern: null);
+            $this->client->writeLine($this->device->password);
+
+            $accessPrompt = $this->loginConfig['access_password_prompt'] ?? null;
+
+            if (is_string($accessPrompt) && $accessPrompt !== '') {
+                $this->performAccessVerification($accessPrompt, $loginTimeout, $authFailurePattern);
+            }
+
             $this->reader->readUntil(
                 client: $this->client,
                 promptPattern: $promptPattern,
@@ -70,6 +73,10 @@ class TelnetSession
                 pagerPattern: null,
                 failFastPattern: $authFailurePattern,
             );
+        } catch (TelnetTimeoutException $e) {
+            $this->close();
+
+            throw new TelnetTimeoutException($e->getMessage(), previous: $e, phase: 'login');
         } catch (TelnetCommandErrorException $e) {
             $this->close();
 
@@ -107,6 +114,15 @@ class TelnetSession
         $errorPattern = $this->configString('error_pattern', '/(%\s*Invalid|%\s*Unknown|Error:)/i');
         $commandTimeout = $this->timeout('command', 15.0);
 
+        $discarded = $this->client->drain(0.03);
+
+        if ($discarded !== '') {
+            Log::warning('Telnet desync: drained unexpected bytes before command', [
+                'device_id' => $this->device->id,
+                'bytes' => strlen($discarded),
+            ]);
+        }
+
         $this->client->writeLine($command);
 
         return $this->reader->readUntil(
@@ -127,7 +143,22 @@ class TelnetSession
 
     public function close(): void
     {
+        $wasAuthenticated = $this->authenticated;
         $this->authenticated = false;
+
+        if ($wasAuthenticated && $this->client->isConnected()) {
+            $logoutCommand = $this->configString('logout_command', 'exit');
+
+            if ($logoutCommand !== 'none') {
+                try {
+                    $this->client->writeLine($logoutCommand);
+                    $this->client->read(0.25);
+                } catch (Throwable) {
+                    // Best-effort logout before closing socket
+                }
+            }
+        }
+
         $this->client->close();
     }
 
@@ -170,11 +201,11 @@ class TelnetSession
         $enablePrompt = $this->configString('enable_prompt', '/Password:\s*$/i');
         $privilegedPrompt = $this->configString('privileged_prompt_pattern', '/(?:^|\r?\n)[^\r\n]*#\s*$/');
 
-        $this->client->writeLine($enableCommand);
-        $this->reader->readUntil($this->client, $enablePrompt, $loginTimeout, pagerPattern: null);
-        $this->client->writeLine((string) $this->device->enable_password);
-
         try {
+            $this->client->writeLine($enableCommand);
+            $this->reader->readUntil($this->client, $enablePrompt, $loginTimeout, pagerPattern: null);
+            $this->client->writeLine((string) $this->device->enable_password);
+
             $this->reader->readUntil(
                 client: $this->client,
                 promptPattern: $privilegedPrompt,
@@ -182,6 +213,10 @@ class TelnetSession
                 pagerPattern: null,
                 failFastPattern: $authFailurePattern,
             );
+        } catch (TelnetTimeoutException $e) {
+            $this->close();
+
+            throw new TelnetTimeoutException($e->getMessage(), previous: $e, phase: 'login');
         } catch (TelnetCommandErrorException $e) {
             $this->close();
 

@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property int $max_sessions
  * @property DeviceStatus $status
  * @property bool $is_active
+ * @property bool $allow_unverified
  * @property array<int, string>|null $tags
  * @property Carbon|null $last_seen_at
  * @property string|null $last_error
@@ -54,6 +55,7 @@ use Illuminate\Support\Carbon;
     'max_sessions',
     'status',
     'is_active',
+    'allow_unverified',
     'tags',
     'last_seen_at',
     'last_error',
@@ -76,6 +78,7 @@ class Device extends Model
             'type' => DeviceType::class,
             'status' => DeviceStatus::class,
             'is_active' => 'boolean',
+            'allow_unverified' => 'boolean',
             'port' => 'integer',
             'max_sessions' => 'integer',
             'tags' => 'array',

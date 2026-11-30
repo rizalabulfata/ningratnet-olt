@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Domain\Olt\ActionKey;
+use App\Enums\ProfileActionStatus;
 use App\Models\CommandProfile;
 use App\Models\ProfileAction;
 use Illuminate\Database\Seeder;
@@ -143,7 +144,10 @@ class GenericCommandProfileSeeder extends Seeder
                     'command_profile_id' => $profile->id,
                     'action_key' => $actionKey,
                 ],
-                $definition,
+                [
+                    'status' => ProfileActionStatus::Unverified->value,
+                    ...$definition,
+                ],
             );
         }
     }

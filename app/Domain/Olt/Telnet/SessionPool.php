@@ -3,6 +3,7 @@
 namespace App\Domain\Olt\Telnet;
 
 use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Models\Device;
 use Illuminate\Contracts\Cache\Lock;
@@ -134,7 +135,7 @@ class SessionPool
             }
 
             if (microtime(true) >= $deadline) {
-                throw new TelnetTimeoutException(
+                throw new TelnetSlotTimeoutException(
                     "Timed out waiting for a Telnet session slot on device {$device->name}.",
                 );
             }

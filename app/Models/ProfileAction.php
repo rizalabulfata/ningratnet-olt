@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ProfileActionStatus;
 use Database\Factories\ProfileActionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $parser
  * @property bool $is_write
  * @property int $cache_ttl
+ * @property ProfileActionStatus $status
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -27,6 +29,7 @@ use Illuminate\Support\Carbon;
     'parser',
     'is_write',
     'cache_ttl',
+    'status',
 ])]
 class ProfileAction extends Model
 {
@@ -43,6 +46,7 @@ class ProfileAction extends Model
             'parser' => 'array',
             'is_write' => 'boolean',
             'cache_ttl' => 'integer',
+            'status' => ProfileActionStatus::class,
         ];
     }
 

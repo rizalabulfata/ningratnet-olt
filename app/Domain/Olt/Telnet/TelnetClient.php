@@ -157,6 +157,34 @@ class TelnetClient
         return $this->processRawBytes($chunk);
     }
 
+    public function drain(float $settleSeconds = 0.03, int $maxBytes = 65536): string
+    {
+        if (! $this->isConnected()) {
+            return '';
+        }
+
+        $discarded = '';
+        $deadline = microtime(true) + max(0.0, $settleSeconds);
+
+        while (strlen($discarded) < $maxBytes) {
+            $remaining = $deadline - microtime(true);
+
+            if ($remaining <= 0) {
+                break;
+            }
+
+            $chunk = $this->read(min(0.01, $remaining));
+
+            if ($chunk === '') {
+                break;
+            }
+
+            $discarded .= $chunk;
+        }
+
+        return $discarded;
+    }
+
     public function close(): void
     {
         if (is_resource($this->socket)) {
