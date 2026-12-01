@@ -135,8 +135,12 @@ class PromptReader
     private function matchPrompt(string $tail, string $promptPattern, ?string $exactPrompt): ?array
     {
         if ($exactPrompt !== null && trim($exactPrompt) !== '') {
-            $quoted = preg_quote(trim($exactPrompt), '/');
-            $exactPattern = '/(?:^|\r?\n)[ \t]*'.$quoted.'[ \t]*$/';
+            $trimmed = trim($exactPrompt);
+            $prefix = trim((string) preg_replace('/(?:\([^)]*\))?\s*[>#]\s*$/', '', $trimmed));
+
+            $exactPattern = $prefix !== ''
+                ? '/(?:^|\r?\n)[ \t]*'.preg_quote($prefix, '/').'(?:\([^)\r\n]*\))?[ \t]*[>#][ \t]*$/'
+                : '/(?:^|\r?\n)[ \t]*'.preg_quote($trimmed, '/').'[ \t]*$/';
 
             if (preg_match($exactPattern, $tail, $matches, PREG_OFFSET_CAPTURE) === 1) {
                 return [

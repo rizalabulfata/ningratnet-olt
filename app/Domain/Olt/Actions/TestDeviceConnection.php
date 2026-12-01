@@ -2,6 +2,7 @@
 
 namespace App\Domain\Olt\Actions;
 
+use App\Domain\Olt\Profiles\ProfileResolver;
 use App\Domain\Olt\Telnet\CircuitBreaker;
 use App\Domain\Olt\Telnet\SessionPool;
 use App\Domain\Olt\Telnet\TelnetSession;
@@ -13,6 +14,7 @@ class TestDeviceConnection
     public function __construct(
         private readonly CircuitBreaker $circuitBreaker = new CircuitBreaker,
         private readonly SessionPool $sessionPool = new SessionPool,
+        private readonly ProfileResolver $profileResolver = new ProfileResolver,
     ) {}
 
     /**
@@ -21,10 +23,10 @@ class TestDeviceConnection
     public function execute(Device $device): array
     {
         $start = hrtime(true);
-        $profile = $device->commandProfile;
+        $resolved = $this->profileResolver->resolveForDevice($device);
 
         /** @var array<string, mixed> $loginConfig */
-        $loginConfig = is_array($profile?->login) ? $profile->login : [];
+        $loginConfig = $resolved?->login ?? [];
 
         $timeouts = [
             'connect' => 3.0,

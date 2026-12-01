@@ -107,14 +107,14 @@ class TelnetSession
         if (is_array($postLogin)) {
             foreach ($postLogin as $command) {
                 if (is_string($command) && trim($command) !== '') {
-                    $this->run($command);
+                    $this->run($command, useLearnedPrompt: false);
                     $this->learnedPrompt = $this->reader->lastMatchedPrompt() ?? $this->learnedPrompt;
                 }
             }
         }
     }
 
-    public function run(string $command, ?float $actionDeadline = null): string
+    public function run(string $command, ?float $actionDeadline = null, bool $useLearnedPrompt = true): string
     {
         if (! $this->isAlive()) {
             throw new TelnetConnectionException('Telnet session is not connected or authenticated.');
@@ -154,7 +154,7 @@ class TelnetSession
             idleTimeoutSeconds: $idleTimeout,
             actionDeadline: $actionDeadline,
             promptSettleMs: $promptSettleMs,
-            exactPrompt: $promptMode === 'learned' ? $this->learnedPrompt : null,
+            exactPrompt: ($useLearnedPrompt && $promptMode === 'learned') ? $this->learnedPrompt : null,
         );
     }
 

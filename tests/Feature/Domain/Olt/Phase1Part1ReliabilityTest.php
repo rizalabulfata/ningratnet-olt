@@ -250,3 +250,43 @@ test('I2: BotTokenResolver caches token without Schema::hasTable metadata querie
     Setting::set('bot.token', '123456:TEST-TOKEN-2');
     expect($resolver->resolveToken())->toBe('123456:TEST-TOKEN-2');
 });
+
+test('A1 regression: PromptReader matches prompt mode transitions (> -> # -> (config)#) while ignoring # separator lines', function () {
+    $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$clientSocket, $serverSocket] = $sockets;
+
+    $client = new TelnetClient;
+    $ref = new ReflectionProperty($client, 'socket');
+    $ref->setValue($client, $clientSocket);
+
+    $reader = new PromptReader;
+
+    fwrite($serverSocket, "interface gpon 0/1\r\n#\r\nTarmoc# ");
+
+    $output = $reader->readUntil(
+        client: $client,
+        promptPattern: '/(?:^|\r?\n)[^\r\n]*[>#]\s*$/',
+        timeoutSeconds: 2.0,
+        promptSettleMs: 10,
+        exactPrompt: 'Tarmoc>',
+    );
+
+    expect($output)->toContain('interface gpon 0/1')
+        ->and($output)->toContain('#')
+        ->and($reader->lastMatchedPrompt())->toBe('Tarmoc#');
+
+    fwrite($serverSocket, 'Tarmoc(config-epon)# ');
+    $configOut = $reader->readUntil(
+        client: $client,
+        promptPattern: '/(?:^|\r?\n)[^\r\n]*[>#]\s*$/',
+        timeoutSeconds: 2.0,
+        promptSettleMs: 10,
+        exactPrompt: 'Tarmoc#',
+    );
+
+    expect($configOut)->toBe('')
+        ->and($reader->lastMatchedPrompt())->toBe('Tarmoc(config-epon)#');
+
+    @fclose($clientSocket);
+    @fclose($serverSocket);
+});
