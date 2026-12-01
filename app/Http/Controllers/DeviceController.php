@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\HisfocusWebDriver;
 use App\Domain\Olt\Telnet\CircuitBreaker;
 use App\Enums\DeviceStatus;
+use App\Enums\DeviceTransport;
 use App\Enums\DeviceType;
 use App\Http\Requests\DeviceRequest;
 use App\Jobs\RefreshDeviceLiveInfoJob;
@@ -57,6 +59,7 @@ class DeviceController extends Controller
                 'name' => $device->name,
                 'host' => $device->host,
                 'port' => $device->port,
+                'transport' => $device->transport->value,
                 'type' => $device->type->value,
                 'vendor' => $device->vendor,
                 'model' => $device->model,
@@ -155,6 +158,7 @@ class DeviceController extends Controller
                 'name' => $device->name,
                 'host' => $device->host,
                 'port' => $device->port,
+                'transport' => $device->transport->value,
                 'type' => $device->type->value,
                 'vendor' => $device->vendor,
                 'model' => $device->model,
@@ -226,7 +230,11 @@ class DeviceController extends Controller
     public function store(DeviceRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        unset($data['clear_enable_password']);
+        unset($data['clear_enable_password'], $data['clear_web_password']);
+
+        if (! isset($data['web_password']) || $data['web_password'] === '') {
+            unset($data['web_password']);
+        }
 
         $device = Device::query()->create($data);
 
@@ -244,6 +252,8 @@ class DeviceController extends Controller
                 'name' => $device->name,
                 'host' => $device->host,
                 'port' => $device->port,
+                'transport' => $device->transport->value,
+                'web_port' => $device->web_port,
                 'type' => $device->type->value,
                 'vendor' => $device->vendor,
                 'model' => $device->model,
@@ -252,6 +262,8 @@ class DeviceController extends Controller
                 'driver' => $device->driver,
                 'username' => $device->username,
                 'has_enable_password' => $device->enable_password !== null && $device->enable_password !== '',
+                'web_username' => $device->web_username,
+                'has_web_password' => $device->web_password !== null && $device->web_password !== '',
                 'max_sessions' => $device->max_sessions,
                 'is_active' => $device->is_active,
                 'tags' => $device->tags ?? [],
@@ -264,7 +276,8 @@ class DeviceController extends Controller
     {
         $data = $request->validated();
         $clearEnable = (bool) ($data['clear_enable_password'] ?? false);
-        unset($data['clear_enable_password']);
+        $clearWeb = (bool) ($data['clear_web_password'] ?? false);
+        unset($data['clear_enable_password'], $data['clear_web_password']);
 
         if (! isset($data['password']) || $data['password'] === '') {
             unset($data['password']);
@@ -274,6 +287,12 @@ class DeviceController extends Controller
             $data['enable_password'] = null;
         } elseif (! isset($data['enable_password']) || $data['enable_password'] === '') {
             unset($data['enable_password']);
+        }
+
+        if ($clearWeb) {
+            $data['web_password'] = null;
+        } elseif (! isset($data['web_password']) || $data['web_password'] === '') {
+            unset($data['web_password']);
         }
 
         $device->update($data);
@@ -327,8 +346,13 @@ class DeviceController extends Controller
                 static fn (DeviceType $t): array => ['value' => $t->value, 'label' => $t->label()],
                 DeviceType::cases(),
             ),
+            'transports' => array_map(
+                static fn (DeviceTransport $t): array => ['value' => $t->value, 'label' => $t->label()],
+                DeviceTransport::cases(),
+            ),
             'drivers' => [
                 ['value' => '', 'label' => 'ProfileDriver (Default)'],
+                ['value' => HisfocusWebDriver::class, 'label' => 'HisfocusWebDriver (HTTP)'],
             ],
         ];
     }

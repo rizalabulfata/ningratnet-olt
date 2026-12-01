@@ -22,6 +22,8 @@
         name: string;
         host: string;
         port: number;
+        transport: string;
+        web_port: number | null;
         type: string;
         vendor: string | null;
         model: string | null;
@@ -30,6 +32,8 @@
         driver: string | null;
         username: string;
         has_enable_password: boolean;
+        web_username: string | null;
+        has_web_password: boolean;
         max_sessions: number;
         is_active: boolean;
         tags: string[];
@@ -40,12 +44,14 @@
         groups,
         profiles,
         types,
+        transports,
         drivers,
     }: {
         device?: DeviceFormModel | null;
         groups: Array<{ id: number; name: string }>;
         profiles: Array<{ id: number; name: string; vendor: string | null }>;
         types: Array<{ value: string; label: string }>;
+        transports: Array<{ value: string; label: string }>;
         drivers: Array<{ value: string; label: string }>;
     } = $props();
 
@@ -65,6 +71,8 @@
             name: device?.name ?? '',
             host: device?.host ?? '',
             port: device?.port ?? 23,
+            transport: device?.transport ?? 'telnet',
+            web_port: device?.web_port ?? 80,
             type: device?.type ?? 'olt',
             vendor: device?.vendor ?? '',
             model: device?.model ?? '',
@@ -77,6 +85,9 @@
             password: '',
             enable_password: '',
             clear_enable_password: false,
+            web_username: device?.web_username ?? '',
+            web_password: '',
+            clear_web_password: false,
             max_sessions: device?.max_sessions ?? 1,
             is_active: device?.is_active ?? true,
             tags: device?.tags ?? [],
@@ -196,6 +207,18 @@
 
         <FormField label="Telnet Port" forId="port" error={form.errors.port} required>
             <Input id="port" type="number" min={1} max={65535} bind:value={form.port} />
+        </FormField>
+
+        <FormField label="Transport" forId="transport" error={form.errors.transport} required>
+            <select
+                id="transport"
+                bind:value={form.transport}
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            >
+                {#each transports as tr (tr.value)}
+                    <option value={tr.value}>{tr.label}</option>
+                {/each}
+            </select>
         </FormField>
 
         <FormField label="Vendor" forId="vendor" error={form.errors.vendor}>
@@ -341,6 +364,58 @@
             </div>
         {/if}
     </div>
+
+    {#if form.transport === 'web'}
+        <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+                <h2 class="text-base font-medium">Web (HTTP) Credentials</h2>
+                <p class="text-xs text-muted-foreground">
+                    Used when Transport is set to Web (HTTP). Falls back to Telnet username/password if left blank.
+                </p>
+            </div>
+
+            <FormField label="Web Port" forId="web_port" error={form.errors.web_port}>
+                <Input id="web_port" type="number" min={1} max={65535} bind:value={form.web_port} placeholder="80" />
+            </FormField>
+
+            <FormField label="Web Username" forId="web_username" error={form.errors.web_username}>
+                <Input id="web_username" bind:value={form.web_username} placeholder="admin" autocomplete="off" />
+            </FormField>
+
+            <FormField
+                label="Web Password"
+                forId="web_password"
+                error={form.errors.web_password}
+                hint={
+                    isEdit && device?.has_web_password
+                        ? 'Configured. Leave blank to keep existing.'
+                        : undefined
+                }
+            >
+                <PasswordInput
+                    id="web_password"
+                    value={form.web_password}
+                    oninput={(e: Event) =>
+                        (form.web_password = (
+                            e.currentTarget as HTMLInputElement
+                        ).value)}
+                    autocomplete="new-password"
+                    placeholder={isEdit && device?.has_web_password ? '••••••••' : ''}
+                />
+            </FormField>
+
+            {#if isEdit && device?.has_web_password}
+                <div class="flex items-center gap-2 self-end pb-2">
+                    <Checkbox
+                        id="clear_web_password"
+                        checked={form.clear_web_password}
+                        onCheckedChange={(v) => (form.clear_web_password = Boolean(v))}
+                    />
+                    <Label for="clear_web_password">Clear web password</Label>
+                </div>
+            {/if}
+        </div>
+    {/if}
 
     {#if isEdit && can?.devices.update}
         <div class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">

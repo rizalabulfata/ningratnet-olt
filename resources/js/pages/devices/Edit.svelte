@@ -20,12 +20,14 @@
         groups,
         profiles,
         types,
+        transports,
         drivers,
     }: {
         device: DeviceFormModel;
         groups: Array<{ id: number; name: string }>;
         profiles: Array<{ id: number; name: string; vendor: string | null }>;
         types: Array<{ value: string; label: string }>;
+        transports: Array<{ value: string; label: string }>;
         drivers: Array<{ value: string; label: string }>;
     } = $props();
 </script>
@@ -38,5 +40,5 @@
         description="Update device connection details, profile, or credentials."
     />
 
-    <DeviceForm {device} {groups} {profiles} {types} {drivers} />
+    <DeviceForm {device} {groups} {profiles} {types} {transports} {drivers} />
 </div>

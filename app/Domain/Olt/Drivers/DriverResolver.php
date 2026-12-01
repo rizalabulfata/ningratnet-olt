@@ -12,7 +12,9 @@ class DriverResolver
         $driverClass = $device->driver;
 
         if ($driverClass === null || $driverClass === '') {
-            return app(ProfileDriver::class);
+            return $device->usesWebTransport()
+                ? app(HisfocusWebDriver::class)
+                : app(ProfileDriver::class);
         }
 
         if (! class_exists($driverClass) || ! is_subclass_of($driverClass, OltDriver::class)) {

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Domain\Olt\Drivers\OltDriver;
+use App\Enums\DeviceTransport;
 use App\Enums\DeviceType;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -28,6 +29,8 @@ class DeviceRequest extends FormRequest
             'name' => ['required', 'string', 'max:120', Rule::unique('devices', 'name')->ignore($deviceId)],
             'host' => ['required', 'string', 'max:255'],
             'port' => ['required', 'integer', 'min:1', 'max:65535'],
+            'transport' => ['sometimes', 'required', Rule::enum(DeviceTransport::class)],
+            'web_port' => ['nullable', 'integer', 'min:1', 'max:65535'],
             'type' => ['required', Rule::enum(DeviceType::class)],
             'vendor' => ['nullable', 'string', 'max:80'],
             'model' => ['nullable', 'string', 'max:80'],
@@ -47,6 +50,9 @@ class DeviceRequest extends FormRequest
             'password' => [$isUpdate ? 'nullable' : 'required', 'string', 'max:255'],
             'enable_password' => ['nullable', 'string', 'max:255'],
             'clear_enable_password' => ['nullable', 'boolean'],
+            'web_username' => ['nullable', 'string', 'max:120'],
+            'web_password' => ['nullable', 'string', 'max:255'],
+            'clear_web_password' => ['nullable', 'boolean'],
             'max_sessions' => ['required', 'integer', 'min:1', 'max:20'],
             'is_active' => ['boolean'],
             'tags' => ['nullable', 'array'],

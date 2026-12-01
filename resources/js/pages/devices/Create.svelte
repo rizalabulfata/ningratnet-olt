@@ -18,11 +18,13 @@
         groups,
         profiles,
         types,
+        transports,
         drivers,
     }: {
         groups: Array<{ id: number; name: string }>;
         profiles: Array<{ id: number; name: string; vendor: string | null }>;
         types: Array<{ value: string; label: string }>;
+        transports: Array<{ value: string; label: string }>;
         drivers: Array<{ value: string; label: string }>;
     } = $props();
 </script>
@@ -35,5 +37,5 @@
         description="Register a new OLT or switch for Telegram bot access."
     />
 
-    <DeviceForm {groups} {profiles} {types} {drivers} />
+    <DeviceForm {groups} {profiles} {types} {transports} {drivers} />
 </div>
