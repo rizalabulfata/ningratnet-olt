@@ -13,6 +13,7 @@
 
 <script lang="ts">
     import { Link, page, router } from '@inertiajs/svelte';
+    import Activity from '@lucide/svelte/icons/activity';
     import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
     import CheckCircle2 from '@lucide/svelte/icons/check-circle-2';
     import Copy from '@lucide/svelte/icons/copy';
@@ -25,12 +26,20 @@
     import PageHeader from '@/components/PageHeader.svelte';
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Button } from '@/components/ui/button';
+    import {
+        Dialog,
+        DialogContent,
+        DialogDescription,
+        DialogFooter,
+        DialogTitle,
+    } from '@/components/ui/dialog';
     import type { ColumnDef, PaginatedMeta, SortDirection } from '@/lib/table';
     import { buildTableQuery, hasActiveFilters } from '@/lib/table';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import { show as devicesShow } from '@/routes/devices';
     import {
+        check as onuInventoryCheck,
         exportMethod as onuInventoryExport,
         index as onuInventoryRoute,
         sync as onuInventorySync,
@@ -100,6 +109,36 @@
     let loading = $state(false);
     let syncingId = $state<number | 'all' | null>(null);
 
+    type OnuCheckResponse = {
+        ok: boolean;
+        is_last_known: boolean;
+        duration_ms: number;
+        error: string | null;
+        onu: {
+            id: number;
+            device_name: string;
+            onu_id: string;
+            pon_port: string | null;
+            name: string | null;
+            mac: string | null;
+            sn: string | null;
+            status: string | null;
+            rx_power: number | null;
+            tx_power: number | null;
+            temperature: number | null;
+            voltage: number | null;
+            bias_current: number | null;
+            distance: number | null;
+            synced_at: string | null;
+        };
+    };
+
+    let checkingId = $state<number | null>(null);
+    let checkOpen = $state(false);
+    let selectedOnu = $state<OnuRow | null>(null);
+    let checkResult = $state<OnuCheckResponse | null>(null);
+    let checkError = $state<string | null>(null);
+
     $effect(() => {
         search = queryFilters.search ?? '';
         deviceFilter = queryFilters.device_id ?? '';
@@ -117,6 +156,7 @@
         { key: 'rx_power', label: 'Rx / Tx (dBm)', sortable: true },
         { key: 'distance', label: 'Distance', sortable: true, class: 'text-right' },
         { key: 'synced_at', label: 'Synced', sortable: true },
+        { key: 'actions', label: 'Actions', class: 'text-right' },
     ];
 
     function navigate(next: {
@@ -190,6 +230,46 @@
     function copyText(text: string) {
         navigator.clipboard?.writeText(text);
         notify.success(`Copied ${text}`);
+    }
+
+    async function checkOnu(item: OnuRow) {
+        selectedOnu = item;
+        checkOpen = true;
+        checkResult = null;
+        checkError = null;
+        checkingId = item.id;
+
+        try {
+            const csrf =
+                document
+                    .querySelector('meta[name="csrf-token"]')
+                    ?.getAttribute('content') ?? '';
+            const res = await fetch(toUrl(onuInventoryCheck(item.id)), {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ force_fresh: true }),
+            });
+
+            if (res.ok) {
+                const data = (await res.json()) as OnuCheckResponse;
+                checkResult = data;
+
+                if (data.ok && !data.is_last_known) {
+                    router.reload({ only: ['onus', 'stats'] });
+                }
+            } else {
+                const payload = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+                checkError = payload?.error ?? payload?.message ?? `HTTP ${res.status} error`;
+            }
+        } catch {
+            checkError = 'Network error while checking ONU optical status.';
+        } finally {
+            checkingId = null;
+        }
     }
 
     function formatSignalClass(rx: number | null): string {
@@ -524,6 +604,130 @@
                         {formatSyncedAt(item.synced_at)}
                     </span>
                 </td>
+                <td class="px-4 py-3 text-right">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!item.device || checkingId !== null}
+                        onclick={() => checkOnu(item)}
+                    >
+                        {#if checkingId === item.id}
+                            <RefreshCw class="mr-1.5 size-3.5 animate-spin" />
+                            Checking…
+                        {:else}
+                            <Activity class="mr-1.5 size-3.5" />
+                            Check
+                        {/if}
+                    </Button>
+                </td>
         {/snippet}
     </DataTable>
 </div>
+
+<Dialog bind:open={checkOpen}>
+    <DialogContent class="sm:max-w-lg">
+        <div class="flex flex-col gap-1.5">
+            <DialogTitle>
+                {selectedOnu?.name ?? 'NA'}
+            </DialogTitle>
+            <DialogDescription>
+                {selectedOnu?.device?.name ?? 'Unknown OLT'} • <span class="font-mono">{selectedOnu?.onu_id}</span>
+            </DialogDescription>
+        </div>
+
+        {#if checkingId !== null && !checkResult}
+            <div class="flex items-center gap-3 rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                <RefreshCw class="size-4 animate-spin text-primary" />
+                <span>Querying live optical data from OLT…</span>
+            </div>
+        {:else if checkError}
+            <div class="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400">
+                {checkError}
+            </div>
+        {:else if checkResult}
+            {@const detail = checkResult.onu}
+            <div class="space-y-4">
+                {#if checkResult.error || checkResult.is_last_known}
+                    <div class="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                        {#if checkResult.error}
+                            <p class="font-medium">Live probe failed: {checkResult.error}</p>
+                        {/if}
+                        <p class="mt-0.5">Showing last-known inventory data.</p>
+                    </div>
+                {/if}
+
+                <div class="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-4 text-sm">
+                    <div>
+                        <p class="text-xs text-muted-foreground">Status</p>
+                        <div class="mt-1">
+                            <StatusBadge status={detail.status ?? 'unknown'} />
+                        </div>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">MAC / SN</p>
+                        <p class="mt-1 font-mono text-xs">{detail.mac ?? detail.sn ?? '—'}</p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">RX Power</p>
+                        <p class={`mt-1 font-mono font-medium tabular-nums ${formatSignalClass(detail.rx_power)}`}>
+                            {detail.rx_power !== null ? `${formatPower(detail.rx_power)} dBm` : '—'}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">TX Power</p>
+                        <p class="mt-1 font-mono font-medium tabular-nums">
+                            {detail.tx_power !== null ? `${formatPower(detail.tx_power, true)} dBm` : '—'}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">Temperature</p>
+                        <p class="mt-1 font-mono tabular-nums">
+                            {detail.temperature !== null ? `${detail.temperature.toFixed(2)} °C` : '—'}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">Voltage / Bias</p>
+                        <p class="mt-1 font-mono tabular-nums">
+                            {detail.voltage !== null ? `${detail.voltage.toFixed(2)} V` : '—'}
+                            {' / '}
+                            {detail.bias_current !== null ? `${detail.bias_current.toFixed(1)} mA` : '—'}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">Distance</p>
+                        <p class="mt-1 font-mono tabular-nums">
+                            {detail.distance !== null ? `${detail.distance} m` : '—'}
+                        </p>
+                    </div>
+                    <div>
+                        <p class="text-xs text-muted-foreground">Probe Time</p>
+                        <p class="mt-1 font-mono text-xs tabular-nums">
+                            {checkResult.duration_ms} ms
+                        </p>
+                    </div>
+                </div>
+
+                <p class="text-xs text-muted-foreground">
+                    Synced: {formatSyncedAt(detail.synced_at)}
+                </p>
+            </div>
+        {/if}
+
+        <DialogFooter>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!selectedOnu || checkingId !== null}
+                onclick={() => selectedOnu && checkOnu(selectedOnu)}
+            >
+                <RefreshCw class={`mr-1.5 size-3.5 ${checkingId !== null ? 'animate-spin' : ''}`} />
+                Refresh
+            </Button>
+            <Button type="button" size="sm" onclick={() => (checkOpen = false)}>
+                Close
+            </Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>

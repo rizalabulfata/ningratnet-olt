@@ -4,6 +4,9 @@ use App\Console\Commands\OltBrokerCommand;
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\Drivers\ProfileDriver;
 use App\Domain\Olt\DTO\DeviceInfo;
+use App\Domain\Olt\DTO\OpticalInfo;
+use App\Domain\Olt\Parsers\DtoMapper;
+use App\Domain\Olt\Parsers\ParserFactory;
 use App\Domain\Olt\Telnet\BrokerClient;
 use App\Domain\Olt\Telnet\SessionPool;
 use App\Domain\Olt\Telnet\TelnetSession;
@@ -41,6 +44,44 @@ test('E5 & E2: Tarmoc interactive actions drop display current-config and unmapp
         ->and($find->commands)->toBe(['display onu info {query}'])
         ->and($list->commands)->toContain('display current-config')
         ->and($reboot->status)->toBe(ProfileActionStatus::Unsupported);
+});
+
+test('Tarmoc EPON onu.optical uses per-ONU interface command and parses single-ONU OPM output', function () {
+    $this->seed(StarterVendorProfilesSeeder::class);
+
+    $tarmoc = CommandProfile::query()->where('name', 'Tarmoc EPON')->firstOrFail();
+
+    expect($tarmoc->login['prompt_pattern'] ?? null)->not->toBeNull();
+
+    $optical = ProfileAction::query()
+        ->where('command_profile_id', $tarmoc->id)
+        ->where('action_key', ActionKey::OnuOptical->value)
+        ->firstOrFail();
+
+    expect($optical->commands)->toBe([
+        'system-view',
+        'interface onu {onu_id}',
+        'display onu opm',
+        'quit',
+        'quit',
+    ])
+        ->and($optical->sample_output)->not->toBeEmpty();
+
+    $parsed = app(ParserFactory::class)->parse((string) $optical->sample_output, $optical->parser);
+    $mapped = app(DtoMapper::class)->map(
+        ActionKey::OnuOptical,
+        $parsed,
+        (string) $optical->sample_output,
+        15,
+        ['onu_id' => '0/2/4:20'],
+    );
+
+    expect($mapped->data)->toBeInstanceOf(OpticalInfo::class)
+        ->and($mapped->data->temperature)->toBe(49.0)
+        ->and($mapped->data->voltage)->toBe(3.36)
+        ->and($mapped->data->biasCurrent)->toBe(9.0)
+        ->and($mapped->data->txPower)->toBe(2.0238)
+        ->and($mapped->data->rxPower)->toBe(-17.986);
 });
 
 test('E7: command-profiles.test-fixtures parses sample_output and reports pass/fail counts', function () {

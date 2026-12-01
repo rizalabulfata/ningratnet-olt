@@ -136,11 +136,17 @@ class PromptReader
     {
         if ($exactPrompt !== null && trim($exactPrompt) !== '') {
             $trimmed = trim($exactPrompt);
-            $prefix = trim((string) preg_replace('/(?:\([^)]*\))?\s*[>#]\s*$/', '', $trimmed));
 
-            $exactPattern = $prefix !== ''
-                ? '/(?:^|\r?\n)[ \t]*'.preg_quote($prefix, '/').'(?:\([^)\r\n]*\))?[ \t]*[>#][ \t]*$/'
-                : '/(?:^|\r?\n)[ \t]*'.preg_quote($trimmed, '/').'[ \t]*$/';
+            if (preg_match('/^<([^>\r\n]+)>$/', $trimmed, $angleMatches) === 1) {
+                $host = preg_quote($angleMatches[1], '/');
+                $exactPattern = '/(?:^|\r?\n)[ \t]*(?:<'.$host.'>|\['.$host.'(?:-[^\]\r\n]*)?\])[ \t]*$/';
+            } else {
+                $prefix = trim((string) preg_replace('/(?:\([^)]*\))?\s*[>#]\s*$/', '', $trimmed));
+
+                $exactPattern = $prefix !== ''
+                    ? '/(?:^|\r?\n)[ \t]*'.preg_quote($prefix, '/').'(?:\([^)\r\n]*\))?[ \t]*[>#][ \t]*$/'
+                    : '/(?:^|\r?\n)[ \t]*'.preg_quote($trimmed, '/').'[ \t]*$/';
+            }
 
             if (preg_match($exactPattern, $tail, $matches, PREG_OFFSET_CAPTURE) === 1) {
                 return [

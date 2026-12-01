@@ -1,5 +1,10 @@
 <?php
 
+use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\ActionService;
+use App\Domain\Olt\DTO\ActionResult;
+use App\Domain\Olt\DTO\Onu;
+use App\Domain\Olt\DTO\OpticalInfo;
 use App\Enums\UserRole;
 use App\Jobs\SyncOnuInventoryJob;
 use App\Models\Device;
@@ -95,4 +100,94 @@ test('onu inventory csv export downloads filtered rows', function () {
 
     expect($response->headers->get('Content-Type'))->toContain('text/csv')
         ->and($response->getContent())->toContain('jamila');
+});
+
+test('single onu check returns live optical data and updates inventory', function () {
+    $user = User::factory()->create(['role' => UserRole::Viewer]);
+    $olt = Device::factory()->create(['name' => 'OLT-Kantor']);
+
+    $inventory = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/2/4:20',
+        'pon_port' => '0/2/4',
+        'mac' => 'c0:bf:c0:a9:52:89',
+        'name' => 'mila_tonggel',
+        'status' => 'Offline',
+        'rx_power' => -25.00,
+        'tx_power' => 1.50,
+    ]);
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('runMany')
+        ->once()
+        ->andReturn([
+            ActionKey::OnuOptical->value => new ActionResult(
+                action: ActionKey::OnuOptical,
+                success: true,
+                data: new OpticalInfo(
+                    rxPower: -17.96,
+                    txPower: 2.16,
+                    temperature: 48.0,
+                    voltage: 3.36,
+                    biasCurrent: 9.0,
+                ),
+            ),
+            ActionKey::OnuFind->value => new ActionResult(
+                action: ActionKey::OnuFind,
+                success: true,
+                data: [
+                    new Onu(id: '0/2/4:20', ponPort: '0/2/4', status: 'Normal'),
+                ],
+            ),
+        ]);
+    $this->app->instance(ActionService::class, $actionService);
+
+    $this->actingAs($user)
+        ->postJson("/onu-inventory/{$inventory->id}/check")
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('is_last_known', false)
+        ->assertJsonPath('onu.status', 'Normal')
+        ->assertJsonPath('onu.rx_power', -17.96)
+        ->assertJsonPath('onu.tx_power', 2.16)
+        ->assertJsonPath('onu.temperature', 48)
+        ->assertJsonPath('onu.voltage', 3.36)
+        ->assertJsonPath('onu.bias_current', 9);
+
+    $inventory->refresh();
+
+    expect($inventory->status)->toBe('Normal')
+        ->and($inventory->rx_power)->toBe(-17.96)
+        ->and($inventory->tx_power)->toBe(2.16)
+        ->and($inventory->synced_at)->not->toBeNull();
+});
+
+test('single onu check falls back to last known values when olt throws', function () {
+    $user = User::factory()->create(['role' => UserRole::Viewer]);
+    $olt = Device::factory()->create(['name' => 'OLT-Kantor']);
+
+    $inventory = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/2/4:20',
+        'pon_port' => '0/2/4',
+        'name' => 'mila_tonggel',
+        'status' => 'Normal',
+        'rx_power' => -18.50,
+        'tx_power' => 2.00,
+        'synced_at' => Date::now(),
+    ]);
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('runMany')
+        ->once()
+        ->andThrow(new RuntimeException('Timed out'));
+    $this->app->instance(ActionService::class, $actionService);
+
+    $this->actingAs($user)
+        ->postJson("/onu-inventory/{$inventory->id}/check")
+        ->assertOk()
+        ->assertJsonPath('ok', false)
+        ->assertJsonPath('is_last_known', true)
+        ->assertJsonPath('error', 'Timed out')
+        ->assertJsonPath('onu.rx_power', -18.5);
 });

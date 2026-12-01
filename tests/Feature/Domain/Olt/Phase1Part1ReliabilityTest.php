@@ -13,6 +13,7 @@ use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Domain\Olt\Telnet\PromptReader;
 use App\Domain\Olt\Telnet\TelnetClient;
+use App\Domain\Olt\Telnet\TelnetSession;
 use App\Enums\DeviceStatus;
 use App\Enums\ProfileActionStatus;
 use App\Jobs\ExecuteBotDeviceActionJob;
@@ -289,4 +290,148 @@ test('A1 regression: PromptReader matches prompt mode transitions (> -> # -> (co
 
     @fclose($clientSocket);
     @fclose($serverSocket);
+});
+
+test('PromptReader matches VRP-style angle and bracket prompts without matching arbitrary bracket text', function () {
+    $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$clientSocket, $serverSocket] = $sockets;
+
+    $client = new TelnetClient;
+    $ref = new ReflectionProperty($client, 'socket');
+    $ref->setValue($client, $clientSocket);
+
+    $reader = new PromptReader;
+    $promptPattern = '/(?:^|\r?\n)[ \t]*(?:<[^\r\n>]+>|\[[^\r\n\]]+\]|[^\r\n]*[>#])[ \t]*$/';
+
+    fwrite($serverSocket, "system-view\r\n[INFO]\r\n[EPON] ");
+    $sysOut = $reader->readUntil(
+        client: $client,
+        promptPattern: $promptPattern,
+        timeoutSeconds: 2.0,
+        promptSettleMs: 10,
+        exactPrompt: '<EPON>',
+    );
+
+    expect($sysOut)->toContain('[INFO]')
+        ->and($reader->lastMatchedPrompt())->toBe('[EPON]');
+
+    fwrite($serverSocket, "interface onu 0/2/4:20\r\n[EPON-onu-0/2/4:20] ");
+    $ifaceOut = $reader->readUntil(
+        client: $client,
+        promptPattern: $promptPattern,
+        timeoutSeconds: 2.0,
+        promptSettleMs: 10,
+        exactPrompt: '<EPON>',
+    );
+
+    expect($ifaceOut)->toContain('interface onu 0/2/4:20')
+        ->and($reader->lastMatchedPrompt())->toBe('[EPON-onu-0/2/4:20]');
+
+    fwrite($serverSocket, "quit\r\n<EPON> ");
+    $quitOut = $reader->readUntil(
+        client: $client,
+        promptPattern: $promptPattern,
+        timeoutSeconds: 2.0,
+        promptSettleMs: 10,
+        exactPrompt: '<EPON>',
+    );
+
+    expect($quitOut)->toContain('quit')
+        ->and($reader->lastMatchedPrompt())->toBe('<EPON>');
+
+    @fclose($clientSocket);
+    @fclose($serverSocket);
+});
+
+test('TelnetSession waits for pre_access_delay_ms and supplies enable_password for Access Password', function () {
+    $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    [$clientSocket, $serverSocket] = $sockets;
+
+    $client = new TelnetClient;
+    $ref = new ReflectionProperty($client, 'socket');
+    $ref->setValue($client, $clientSocket);
+
+    $device = new Device([
+        'name' => 'OLT-HISFOCUS-2P1G',
+        'host' => '127.0.0.1',
+        'port' => 23,
+        'username' => 'root',
+        'password' => 'linux-pw',
+        'enable_password' => 'access-and-enable-pw',
+    ]);
+
+    $session = new TelnetSession(
+        device: $device,
+        loginConfig: [
+            'pre_access_pattern' => '/SN\s*:/i',
+            'pre_access_send' => '',
+            'pre_access_delay_ms' => 50,
+            'access_password_prompt' => '/Access Password:\s*$/i',
+            'enable_prompt' => '/Enable Password:\s*$/i',
+        ],
+        timeouts: ['connect' => 2.0, 'login' => 2.0, 'command' => 2.0],
+        client: $client,
+    );
+
+    fwrite($serverSocket, 'EPON login: ');
+    $pid = pcntl_fork();
+
+    if ($pid === 0) {
+        @fclose($clientSocket);
+        stream_set_blocking($serverSocket, true);
+        stream_set_timeout($serverSocket, 2);
+
+        $readLine = static function () use ($serverSocket): string {
+            $buf = '';
+            while (($ch = fread($serverSocket, 1)) !== false && $ch !== '') {
+                $buf .= $ch;
+                if (str_ends_with($buf, "\n")) {
+                    break;
+                }
+            }
+
+            return trim($buf);
+        };
+
+        $readLine(); // root
+        fwrite($serverSocket, 'Password: ');
+        $readLine(); // linux-pw
+        fwrite($serverSocket, "\r\nRevision:v7.86\r\nChassis :2P1G\r\nSN      :SN2025-09-24001\r\n");
+
+        $readLine(); // post-settle newline sent after pre_access_delay_ms
+        fwrite($serverSocket, "\r\nAccess Password: ");
+        $accessPw = $readLine();
+        fwrite($serverSocket, $accessPw === 'access-and-enable-pw' ? "\r\nEPON> " : "\r\nBad password\r\n");
+
+        $enableCmd = $readLine();
+        if ($enableCmd === 'enable') {
+            fwrite($serverSocket, "\r\nEnable Password: ");
+            $enablePw = $readLine();
+            fwrite($serverSocket, $enablePw === 'access-and-enable-pw' ? "\r\nEPON# " : "\r\nBad password\r\n");
+        }
+
+        @fclose($serverSocket);
+        exit(0);
+    }
+
+    @fclose($serverSocket);
+
+    $reader = new PromptReader;
+    $reader->readUntil($client, '/(Username|Login):\s*$/i', 2.0, pagerPattern: null);
+    $client->writeLine('root');
+    $reader->readUntil($client, '/Password:\s*$/i', 2.0, pagerPattern: null);
+    $client->writeLine('linux-pw');
+
+    (new ReflectionMethod($session, 'performAccessVerification'))
+        ->invoke($session, '/Access Password:\s*$/i', 2.0, '/Bad password/i');
+
+    $reader->readUntil($client, '/(?:^|\r?\n)[^\r\n]*[>#]\s*$/', 2.0, pagerPattern: null, failFastPattern: '/Bad password/i');
+
+    (new ReflectionMethod($session, 'performEnable'))
+        ->invoke($session, 2.0, '/Bad password/i');
+
+    expect($session)->toBeInstanceOf(TelnetSession::class);
+
+    pcntl_waitpid($pid, $status);
+    @fclose($clientSocket);
 });

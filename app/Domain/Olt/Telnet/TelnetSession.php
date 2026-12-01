@@ -207,6 +207,16 @@ class TelnetSession
             );
 
             if (array_key_exists('pre_access_send', $this->loginConfig) && is_string($this->loginConfig['pre_access_send'])) {
+                $delayMs = max(0, (int) ($this->loginConfig['pre_access_delay_ms'] ?? 400));
+
+                if ($delayMs > 0) {
+                    $deadline = microtime(true) + ($delayMs / 1000.0);
+
+                    while (($remaining = $deadline - microtime(true)) > 0) {
+                        $this->client->read(min(0.05, $remaining));
+                    }
+                }
+
                 $this->client->writeLine($this->loginConfig['pre_access_send']);
             }
         }

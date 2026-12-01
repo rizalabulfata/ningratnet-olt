@@ -2,16 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\DTO\Onu;
+use App\Domain\Olt\DTO\OnuIdentifier;
+use App\Domain\Olt\DTO\OpticalInfo;
 use App\Enums\DeviceType;
 use App\Jobs\SyncOnuInventoryJob;
 use App\Models\Device;
 use App\Models\OnuInventory;
 use App\Models\Setting;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -225,6 +231,120 @@ class OnuInventoryController extends Controller
         return response($csv, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="onu-inventory.csv"',
+        ]);
+    }
+
+    public function check(Request $request, OnuInventory $onuInventory, ActionService $actionService): JsonResponse
+    {
+        $onuInventory->loadMissing('device');
+        $device = $onuInventory->device;
+
+        if ($device === null) {
+            return response()->json([
+                'ok' => false,
+                'is_last_known' => true,
+                'error' => 'OLT device not found for this ONU.',
+            ], 404);
+        }
+
+        @set_time_limit(60);
+
+        $params = OnuIdentifier::parse($onuInventory->onu_id, $onuInventory->pon_port)->toParams();
+        $start = hrtime(true);
+        $ok = true;
+        $isLastKnown = false;
+        $error = null;
+        $optical = null;
+        $liveStatus = null;
+
+        try {
+            $results = $actionService->runMany(
+                device: $device,
+                requests: [
+                    ['action' => ActionKey::OnuOptical, 'params' => $params],
+                    ['action' => ActionKey::OnuFind, 'params' => ['query' => $onuInventory->onu_id]],
+                ],
+                actor: $request->user(),
+                forceFresh: $request->boolean('force_fresh', true),
+            );
+
+            $optResult = $results[ActionKey::OnuOptical->value] ?? null;
+
+            if ($optResult !== null) {
+                if ($optResult->data instanceof OpticalInfo) {
+                    $optical = $optResult->data;
+                } elseif (is_array($optResult->data)) {
+                    $optical = OpticalInfo::fromArray($optResult->data);
+                }
+
+                if ($optical?->status !== null) {
+                    $liveStatus = $optical->status;
+                }
+            }
+
+            if ($liveStatus === null) {
+                $findResult = $results[ActionKey::OnuFind->value] ?? null;
+
+                if ($findResult !== null && is_array($findResult->data) && isset($findResult->data[0])) {
+                    $first = $findResult->data[0];
+                    $onu = $first instanceof Onu ? $first : (is_array($first) ? Onu::fromArray($first) : null);
+
+                    if ($onu?->status !== null) {
+                        $liveStatus = $onu->status;
+                    }
+                }
+            }
+
+            if ($optical === null && $liveStatus === null) {
+                $isLastKnown = true;
+            } else {
+                $updates = ['synced_at' => Date::now()];
+
+                if ($optical?->rxPower !== null) {
+                    $updates['rx_power'] = $optical->rxPower;
+                }
+
+                if ($optical?->txPower !== null) {
+                    $updates['tx_power'] = $optical->txPower;
+                }
+
+                if ($liveStatus !== null) {
+                    $updates['status'] = $liveStatus;
+                }
+
+                $onuInventory->update($updates);
+                $onuInventory->refresh();
+            }
+        } catch (Throwable $e) {
+            $ok = false;
+            $isLastKnown = true;
+            $error = $e->getMessage();
+        }
+
+        $durationMs = (int) round((hrtime(true) - $start) / 1_000_000);
+
+        return response()->json([
+            'ok' => $ok,
+            'is_last_known' => $isLastKnown,
+            'duration_ms' => $durationMs,
+            'error' => $error,
+            'onu' => [
+                'id' => $onuInventory->id,
+                'device_name' => $device->name,
+                'onu_id' => $onuInventory->onu_id,
+                'pon_port' => $onuInventory->pon_port,
+                'name' => $onuInventory->name,
+                'mac' => $onuInventory->mac,
+                'sn' => $onuInventory->sn,
+                'status' => $liveStatus ?? $onuInventory->status,
+                'rx_power' => $optical?->rxPower ?? $onuInventory->rx_power,
+                'tx_power' => $optical?->txPower ?? $onuInventory->tx_power,
+                'temperature' => $optical?->temperature,
+                'voltage' => $optical?->voltage,
+                'bias_current' => $optical?->biasCurrent,
+                'distance' => $onuInventory->distance,
+                'synced_at' => $onuInventory->synced_at?->toIso8601String(),
+            ],
         ]);
     }
 

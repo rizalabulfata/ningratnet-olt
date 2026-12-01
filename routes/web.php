@@ -187,6 +187,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:devices.viewAny')
         ->name('onu-inventory.export');
 
+    Route::post('onu-inventory/{onuInventory}/check', [OnuInventoryController::class, 'check'])
+        ->middleware('can:devices.viewAny')
+        ->name('onu-inventory.check');
+
     Route::get('quick-search', QuickSearchController::class)
         ->middleware('can:devices.viewAny')
         ->name('quick-search');

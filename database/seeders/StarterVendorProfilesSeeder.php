@@ -244,6 +244,7 @@ class StarterVendorProfilesSeeder extends Seeder
                     'command' => 35,
                 ],
                 'login' => [
+                    'prompt_pattern' => '/(?:^|\r?\n)[ \t]*(?:<[^\r\n>]+>|\[[^\r\n\]]+\]|[^\r\n]*[>#])[ \t]*$/',
                     'pager_pattern' => '/\.\.press ENTER to next line[^\r\n]*\.\.\s*$/i',
                     'pager_continue' => ' ',
                     'logout_command' => 'quit',
@@ -310,20 +311,20 @@ class StarterVendorProfilesSeeder extends Seeder
                         'cache_ttl' => 30,
                     ],
                     ActionKey::OnuOptical->value => [
-                        'commands' => ['display onu opm all'],
+                        'commands' => ['system-view', 'interface onu {onu_id}', 'display onu opm', 'quit', 'quit'],
                         'parser' => [
-                            'type' => 'regex_table',
-                            'pattern' => '/^\s*(?<onu>\d+\/\d+\/\d+:\d+)\s+(?<temperature>-?\d+(?:\.\d+)?)\s+(?<voltage>-?\d+(?:\.\d+)?)\s+(?<bias_current>-?\d+(?:\.\d+)?)\s+-?\d+(?:\.\d+)?\/(?<tx_power>-?\d+(?:\.\d+)?)\s+-?\d+(?:\.\d+)?\/(?<rx_power>-?\d+(?:\.\d+)?)/mi',
-                            'casts' => [
-                                'temperature' => 'float',
-                                'voltage' => 'float',
-                                'bias_current' => 'float',
-                                'tx_power' => 'float',
-                                'rx_power' => 'float',
+                            'type' => 'regex',
+                            'fields' => [
+                                'temperature' => ['pattern' => '/^\s*Temperature\s*:\s*(?<temperature>-?\d+(?:\.\d+)?)/mi', 'type' => 'float'],
+                                'voltage' => ['pattern' => '/^\s*Voltage\s*:\s*(?<voltage>-?\d+(?:\.\d+)?)/mi', 'type' => 'float'],
+                                'bias_current' => ['pattern' => '/^\s*Bias\s+Current\s*:\s*(?<bias_current>-?\d+(?:\.\d+)?)/mi', 'type' => 'float'],
+                                'tx_power' => ['pattern' => '/^\s*TX\s+Power\s*:\s*[^\r\n(]*\(\s*(?<tx_power>-?\d+(?:\.\d+)?)\s*dBm\s*\)/mi', 'type' => 'float'],
+                                'rx_power' => ['pattern' => '/^\s*RX\s+Power\s*:\s*[^\r\n(]*\(\s*(?<rx_power>-?\d+(?:\.\d+)?)\s*dBm\s*\)/mi', 'type' => 'float'],
                             ],
                         ],
+                        'sample_output' => "ONU 0/2/4:20 opm information :\n      Temperature         :  49.0 Celsius\n      Voltage             :   3.36 V\n      Bias Current        :   9.0 mA\n      TX Power            :   1.593 mW (2.0238 dBm)\n      RX Power            :   0.015 mW (-17.9860 dBm)",
                         'is_write' => false,
-                        'cache_ttl' => 60,
+                        'cache_ttl' => 30,
                     ],
                     ActionKey::OnuReboot->value => [
                         'commands' => [],
@@ -355,6 +356,7 @@ class StarterVendorProfilesSeeder extends Seeder
                 'login' => [
                     'pre_access_pattern' => '/SN\s*:/i',
                     'pre_access_send' => '',
+                    'pre_access_delay_ms' => 500,
                     'access_password_prompt' => '/Access Password:\s*$/i',
                     'enable_prompt' => '/Enable Password:\s*$/i',
                     'pager_pattern' => '/(?:--Press Enter--|-+\s*Press Enter Or Space To Continue\s*-+)\s*$/i',
