@@ -14,7 +14,9 @@ class OltDiagnoseCommand extends Command
     protected $signature = 'olt:diagnose
         {device : Device ID or name}
         {--action=device.info : Action key to execute}
-        {--raw= : Optional raw CLI command}';
+        {--raw= : Optional raw CLI command}
+        {--readonly : Reject write or raw commands}
+        {--json : Output JSON}';
 
     protected $description = 'Run a diagnostic Telnet session against an OLT and print timings and redacted transcript';
 
@@ -34,14 +36,37 @@ class OltDiagnoseCommand extends Command
 
         $resolved = $profileResolver->resolveForDevice($device);
         $rawCommand = $this->option('raw');
+        $readonly = (bool) $this->option('readonly');
+        $json = (bool) $this->option('json');
 
         if (is_string($rawCommand) && trim($rawCommand) !== '') {
+            if ($readonly) {
+                $error = 'Raw commands are disabled in --readonly mode.';
+                $json
+                    ? $this->line(json_encode(['ok' => false, 'error' => $error], JSON_THROW_ON_ERROR))
+                    : $this->error($error);
+
+                return self::FAILURE;
+            }
+
             $commands = [trim($rawCommand)];
         } else {
             $actionKey = ActionKey::tryFrom((string) $this->option('action'));
 
             if ($actionKey === null) {
-                $this->error("Invalid action key '{$this->option('action')}'.");
+                $error = "Invalid action key '{$this->option('action')}'.";
+                $json
+                    ? $this->line(json_encode(['ok' => false, 'error' => $error], JSON_THROW_ON_ERROR))
+                    : $this->error($error);
+
+                return self::FAILURE;
+            }
+
+            if ($readonly && $actionKey->isWrite()) {
+                $error = "Action '{$actionKey->value}' is a write action and is blocked in --readonly mode.";
+                $json
+                    ? $this->line(json_encode(['ok' => false, 'error' => $error], JSON_THROW_ON_ERROR))
+                    : $this->error($error);
 
                 return self::FAILURE;
             }
@@ -49,7 +74,10 @@ class OltDiagnoseCommand extends Command
             $profileAction = $resolved?->action($actionKey);
 
             if ($profileAction === null) {
-                $this->error("Action '{$actionKey->value}' is not mapped on device '{$device->name}'.");
+                $error = "Action '{$actionKey->value}' is not mapped on device '{$device->name}'.";
+                $json
+                    ? $this->line(json_encode(['ok' => false, 'error' => $error], JSON_THROW_ON_ERROR))
+                    : $this->error($error);
 
                 return self::FAILURE;
             }
@@ -64,31 +92,65 @@ class OltDiagnoseCommand extends Command
         );
 
         $connectStart = hrtime(true);
+        $connectMs = null;
+        $execMs = null;
+        $outputs = [];
 
         try {
             $session->connect();
             $connectMs = (int) round((hrtime(true) - $connectStart) / 1_000_000);
-            $this->info("Connected & authenticated in {$connectMs} ms.");
+
+            if (! $json) {
+                $this->info("Connected & authenticated in {$connectMs} ms.");
+            }
 
             $execStart = hrtime(true);
             foreach ($commands as $cmd) {
                 if (is_string($cmd) && trim($cmd) !== '') {
                     $output = $session->run($cmd);
-                    $this->line("--- Command: {$cmd} ---");
-                    $this->line($output);
+                    $outputs[$cmd] = $output;
+
+                    if (! $json) {
+                        $this->line("--- Command: {$cmd} ---");
+                        $this->line($output);
+                    }
                 }
             }
             $execMs = (int) round((hrtime(true) - $execStart) / 1_000_000);
-            $this->info("Executed commands in {$execMs} ms.");
+
+            if ($json) {
+                $this->line(json_encode([
+                    'ok' => true,
+                    'connect_ms' => $connectMs,
+                    'exec_ms' => $execMs,
+                    'outputs' => $outputs,
+                    'redacted_transcript' => $session->redactedTranscript(),
+                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            } else {
+                $this->info("Executed commands in {$execMs} ms.");
+            }
 
             return self::SUCCESS;
         } catch (Throwable $e) {
-            $this->error('Diagnostic failed ('.class_basename($e)."): {$e->getMessage()}");
+            if ($json) {
+                $this->line(json_encode([
+                    'ok' => false,
+                    'connect_ms' => $connectMs,
+                    'exec_ms' => $execMs,
+                    'error_class' => class_basename($e),
+                    'error' => $e->getMessage(),
+                    'redacted_transcript' => $session->redactedTranscript(),
+                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            } else {
+                $this->error('Diagnostic failed ('.class_basename($e)."): {$e->getMessage()}");
+            }
 
             return self::FAILURE;
         } finally {
-            $this->line('--- Redacted Transcript ---');
-            $this->line($session->redactedTranscript());
+            if (! $json) {
+                $this->line('--- Redacted Transcript ---');
+                $this->line($session->redactedTranscript());
+            }
             $session->close();
         }
     }
