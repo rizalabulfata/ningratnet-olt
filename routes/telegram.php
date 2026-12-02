@@ -10,6 +10,7 @@ use App\Telegram\Handlers\StartHelpOltsHandler;
 use App\Telegram\Handlers\WriteCommandHandler;
 use App\Telegram\Keyboards\CallbackData;
 use App\Telegram\Middleware\AuthenticateTelegramUser;
+use App\Telegram\Middleware\AuthorizeTelegramCommand;
 use App\Telegram\Middleware\RateLimitTelegramUser;
 use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
@@ -32,6 +33,7 @@ $bot->onException(function (Nutgram $bot, Throwable $exception): void {
 });
 
 $bot->middleware(AuthenticateTelegramUser::class);
+$bot->middleware(AuthorizeTelegramCommand::class);
 $bot->middleware(RateLimitTelegramUser::class);
 
 $bot->onCommand('start', [StartHelpOltsHandler::class, 'start']);
@@ -75,6 +77,9 @@ $bot->onCallbackQueryData('d:{deviceId}:{code}:{arg}', function (Nutgram $bot, s
 });
 $bot->onCallbackQueryData('gu:{command}:{deviceId}', function (Nutgram $bot, string $command, string $deviceId): void {
     app(OnuCommandHandler::class)->handleGuidedCallback($bot, $command, (int) $deviceId);
+});
+$bot->onCallbackQueryData('gup:{deviceId}:{port}', function (Nutgram $bot, string $deviceId, string $port): void {
+    app(OnuCommandHandler::class)->handleOnuStatusPortCallback($bot, (int) $deviceId, $port);
 });
 $bot->onCallbackQueryData('rb:cancel', function (Nutgram $bot): void {
     app(WriteCommandHandler::class)->handleRebootCallback($bot, 'cancel');

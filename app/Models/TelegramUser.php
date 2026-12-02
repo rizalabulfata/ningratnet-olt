@@ -8,6 +8,7 @@ use Database\Factories\TelegramUserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property TelegramUserStatus $status
  * @property TelegramUserRole $role
+ * @property int|null $role_id
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -28,6 +30,7 @@ use Illuminate\Support\Carbon;
     'name',
     'status',
     'role',
+    'role_id',
     'last_seen_at',
 ])]
 class TelegramUser extends Model
@@ -46,6 +49,14 @@ class TelegramUser extends Model
             'role' => TelegramUserRole::class,
             'last_seen_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Role, $this>
+     */
+    public function roleModel(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role_id');
     }
 
     /**

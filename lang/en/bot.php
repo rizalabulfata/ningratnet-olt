@@ -34,7 +34,7 @@ return [
     'messages' => [
         'loading' => '⏳ Fetching data from OLT…',
         'last_data_suffix' => '(last known)',
-        'cek_usage' => 'Usage: /cek onu <name>',
+        'cek_usage' => 'Usage: /cek <name>',
         'restart_usage' => 'Usage: /restart onu <name>',
         'restart_confirm' => 'Confirm restarting this ONU?',
         'restart_cooldown' => 'ONU was just restarted, try again in :seconds seconds.',

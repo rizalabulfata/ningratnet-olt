@@ -321,6 +321,7 @@ class HisfocusWebDriver implements OltDriver
                     voltage: $row['voltage'],
                     biasCurrent: $row['bias_current'],
                     status: $row['status'],
+                    reason: $row['reason'],
                 );
             }
         }

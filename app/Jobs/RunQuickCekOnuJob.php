@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Domain\Olt\DTO\OpticalInfo;
@@ -18,6 +19,7 @@ use App\Telegram\Keyboards\CallbackData;
 use App\Telegram\Support\SafeTelegramEditor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Types\Keyboard\InlineKeyboardButton;
@@ -71,6 +73,7 @@ class RunQuickCekOnuJob implements ShouldQueue
         $device = $inventory->device;
         $optical = null;
         $liveStatus = null;
+        $liveReason = null;
         $isLastKnown = false;
 
         $params = $this->buildOnuParams($inventory);
@@ -100,21 +103,88 @@ class RunQuickCekOnuJob implements ShouldQueue
                 if ($optical?->status !== null) {
                     $liveStatus = $optical->status;
                 }
+
+                if ($optical?->reason !== null && trim($optical->reason) !== '') {
+                    $liveReason = trim($optical->reason);
+                }
             } else {
                 $isLastKnown = true;
             }
 
-            if ($liveStatus === null) {
+            if ($liveStatus === null || $liveReason === null) {
                 $findResult = $results[ActionKey::OnuFind->value] ?? null;
 
                 if ($findResult !== null && is_array($findResult->data) && isset($findResult->data[0])) {
                     $first = $findResult->data[0];
                     $onu = $first instanceof Onu ? $first : (is_array($first) ? Onu::fromArray($first) : null);
 
-                    if ($onu?->status !== null) {
+                    if ($liveStatus === null && $onu?->status !== null) {
                         $liveStatus = $onu->status;
                     }
+
+                    if ($liveReason === null && $onu?->reason !== null && trim($onu->reason) !== '') {
+                        $liveReason = trim($onu->reason);
+                    }
                 }
+            }
+
+            if ($liveStatus === null && $optical !== null && $this->hasValidOpticalReading($optical)) {
+                $liveStatus = 'Online';
+            }
+
+            $effectiveStatus = mb_strtolower(trim((string) ($liveStatus ?? $inventory->status)));
+            $isOnline = in_array($effectiveStatus, ['up', 'online', 'normal', 'working', 'activated'], true);
+            $isOffline = $effectiveStatus !== '' && (in_array($effectiveStatus, ['down', 'offline', 'los', 'dyinggasp', 'dying_gasp', 'deregistered'], true) || str_contains($effectiveStatus, 'off') || str_contains($effectiveStatus, 'los') || str_contains($effectiveStatus, 'dying'));
+
+            if ($isOffline && $liveReason === null && ! $device->usesWebTransport() && app(DriverResolver::class)->resolve($device)->supports($device, ActionKey::OnuOffline)) {
+                try {
+                    $offlineResult = $actionService->run(
+                        device: $device,
+                        action: ActionKey::OnuOffline,
+                        params: [],
+                        actor: $user,
+                        forceFresh: false,
+                    );
+
+                    if (is_array($offlineResult->data)) {
+                        foreach ($offlineResult->data as $item) {
+                            $off = $item instanceof Onu ? $item : (is_array($item) ? Onu::fromArray($item) : null);
+
+                            if ($off !== null && $off->id === $inventory->onu_id && $off->reason !== null && trim($off->reason) !== '') {
+                                $liveReason = trim($off->reason);
+
+                                break;
+                            }
+                        }
+                    }
+                } catch (Throwable) {
+                    // Best-effort offline reason lookup
+                }
+            }
+
+            if ($optical !== null || $liveStatus !== null) {
+                $updates = ['synced_at' => Date::now()];
+
+                if ($optical?->rxPower !== null) {
+                    $updates['rx_power'] = $optical->rxPower;
+                }
+
+                if ($optical?->txPower !== null) {
+                    $updates['tx_power'] = $optical->txPower;
+                }
+
+                if ($liveStatus !== null) {
+                    $updates['status'] = $liveStatus;
+                }
+
+                if ($isOnline) {
+                    $updates['reason'] = null;
+                    $liveReason = null;
+                } elseif ($liveReason !== null) {
+                    $updates['reason'] = $liveReason;
+                }
+
+                $inventory->update($updates);
             }
         } catch (TelegramRateLimitException $e) {
             SafeTelegramEditor::editMessageText(
@@ -134,6 +204,7 @@ class RunQuickCekOnuJob implements ShouldQueue
             optical: $optical,
             liveStatus: $liveStatus,
             isLastKnown: $isLastKnown,
+            extra: $liveReason !== null ? ['reason' => $liveReason] : [],
             locale: $locale,
         );
 
@@ -178,5 +249,13 @@ class RunQuickCekOnuJob implements ShouldQueue
     private function buildOnuParams(OnuInventory $inventory): array
     {
         return OnuIdentifier::parse($inventory->onu_id, $inventory->pon_port)->toParams();
+    }
+
+    private function hasValidOpticalReading(OpticalInfo $optical): bool
+    {
+        $validRx = $optical->rxPower !== null && $optical->rxPower >= -40.0 && $optical->rxPower <= 0.0;
+        $validTx = $optical->txPower !== null && $optical->txPower >= -40.0 && $optical->txPower <= 10.0;
+
+        return $validRx || $validTx;
     }
 }

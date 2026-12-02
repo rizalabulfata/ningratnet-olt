@@ -25,6 +25,12 @@ export type AuthPermissions = {
         viewAny: boolean;
         update: boolean;
     };
+    users?: {
+        manage: boolean;
+    };
+    roles?: {
+        manage: boolean;
+    };
 };
 
 export type User = {

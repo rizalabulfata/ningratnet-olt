@@ -61,6 +61,14 @@ class OnuDetailFormatter
         ], static fn (?string $line): bool => $line !== null));
 
         if ($isOffline) {
+            $reason = (is_string($extra['reason'] ?? null) && trim($extra['reason']) !== '')
+                ? trim($extra['reason'])
+                : ($optical?->reason ?? $inventory->reason);
+
+            if ($reason !== null && trim($reason) !== '') {
+                $lines[] = __('bot.labels.reason', locale: $locale).': '.trim($reason);
+            }
+
             $offlineTime = $extra['offline_time'] ?? null;
 
             if (is_string($offlineTime) && $offlineTime !== '') {

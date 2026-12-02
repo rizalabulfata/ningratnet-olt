@@ -118,6 +118,7 @@ class TelegramMessageFormatter
             $optical->voltage !== null ? "Voltage: {$optical->voltage} V" : null,
             $optical->biasCurrent !== null ? "Bias: {$optical->biasCurrent} mA" : null,
             $optical->status !== null ? 'Status: '.$this->e($optical->status) : null,
+            $optical->reason !== null && trim($optical->reason) !== '' ? 'Reason: '.$this->e(trim($optical->reason)) : null,
         ]);
 
         return $lines === [] ? '<i>No optical metrics parsed.</i>' : '<pre>'.implode("\n", $lines).'</pre>';
@@ -165,12 +166,17 @@ class TelegramMessageFormatter
 
             $emoji = $this->statusEmoji($onu->status);
             $label = $onu->name ?? $onu->sn ?? $onu->mac ?? '-';
+
+            if ($onu->reason !== null && trim($onu->reason) !== '') {
+                $label .= ' ['.trim($onu->reason).']';
+            }
+
             $rows[] = sprintf(
                 '%-12s %s %-8s %s',
                 $this->e($onu->id),
                 $emoji,
                 $this->e((string) ($onu->status ?? '-')),
-                $this->e(mb_substr($label, 0, 24)),
+                $this->e(mb_substr($label, 0, 32)),
             );
         }
 

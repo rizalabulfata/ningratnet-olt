@@ -7,6 +7,7 @@ use App\Enums\TelegramUserStatus;
 use App\Jobs\SendTelegramNotificationJob;
 use App\Models\Device;
 use App\Models\DeviceGroup;
+use App\Models\Role;
 use App\Models\TelegramUser;
 use App\Services\Telegram\TelegramAccessGuard;
 use Illuminate\Http\RedirectResponse;
@@ -101,6 +102,7 @@ class TelegramUserController extends Controller
                 'name' => $telegramUser->name,
                 'status' => $telegramUser->status->value,
                 'role' => $telegramUser->role->value,
+                'role_id' => $telegramUser->role_id,
                 'device_ids' => $telegramUser->devices->pluck('id')->values()->all(),
                 'device_group_ids' => $telegramUser->deviceGroups->pluck('id')->values()->all(),
             ],
@@ -108,6 +110,7 @@ class TelegramUserController extends Controller
                 static fn (TelegramUserRole $r): array => ['value' => $r->value, 'label' => $r->label()],
                 TelegramUserRole::cases(),
             ),
+            'policyRoles' => Role::query()->orderBy('name')->get(['id', 'name', 'slug']),
             'devices' => Device::query()->orderBy('name')->get(['id', 'name', 'host', 'group_id', 'is_active']),
             'groups' => DeviceGroup::query()->orderBy('name')->get(['id', 'name']),
             'effectiveCount' => $guard->accessibleDevices($telegramUser)->count(),
@@ -121,6 +124,7 @@ class TelegramUserController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'role' => ['required', Rule::enum(TelegramUserRole::class)],
+            'role_id' => ['nullable', 'integer', 'exists:roles,id'],
             'device_ids' => ['nullable', 'array'],
             'device_ids.*' => ['integer', 'exists:devices,id'],
             'device_group_ids' => ['nullable', 'array'],
@@ -129,6 +133,7 @@ class TelegramUserController extends Controller
 
         $telegramUser->update([
             'role' => $validated['role'],
+            'role_id' => $validated['role_id'] ?? $telegramUser->role_id,
         ]);
 
         $telegramUser->devices()->sync($validated['device_ids'] ?? []);

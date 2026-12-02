@@ -28,6 +28,12 @@ class OnuSearchHandler
 
         $trimmed = trim((string) $query);
 
+        if (preg_match('/^status(?:\s+(.*))?$/i', $trimmed, $statusMatch) === 1) {
+            app(OnuCommandHandler::class)->onustatus($bot, isset($statusMatch[1]) ? trim($statusMatch[1]) : null);
+
+            return;
+        }
+
         if ($trimmed === '' || preg_match('/^[A-Za-z0-9\/:._-]+$/', $trimmed) !== 1) {
             $bot->sendMessage('Usage: <code>/onu &lt;sn|mac|name&gt;</code>', parse_mode: 'HTML');
 

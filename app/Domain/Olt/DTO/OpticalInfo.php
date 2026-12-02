@@ -13,6 +13,7 @@ final readonly class OpticalInfo
         public ?float $voltage = null,
         public ?float $biasCurrent = null,
         public ?string $status = null,
+        public ?string $reason = null,
     ) {}
 
     /**
@@ -29,6 +30,7 @@ final readonly class OpticalInfo
             voltage: isset($data['voltage']) ? (float) $data['voltage'] : null,
             biasCurrent: isset($data['bias_current']) ? (float) $data['bias_current'] : (isset($data['biasCurrent']) ? (float) $data['biasCurrent'] : null),
             status: isset($data['status']) ? (string) $data['status'] : null,
+            reason: isset($data['reason']) ? (string) $data['reason'] : null,
         );
     }
 
@@ -46,6 +48,7 @@ final readonly class OpticalInfo
             'voltage' => $this->voltage,
             'bias_current' => $this->biasCurrent,
             'status' => $this->status,
+            'reason' => $this->reason,
         ];
     }
 }

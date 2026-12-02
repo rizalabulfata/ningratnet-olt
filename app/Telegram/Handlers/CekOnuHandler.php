@@ -194,12 +194,8 @@ class CekOnuHandler
             return null;
         }
 
-        if (preg_match('/^onu\s+(.+)$/i', $trimmed, $m) === 1) {
-            $name = trim($m[1]);
+        $stripped = trim((string) preg_replace('/^onu\s+/i', '', $trimmed));
 
-            return $name !== '' ? $name : null;
-        }
-
-        return null;
+        return $stripped !== '' ? $stripped : null;
     }
 }

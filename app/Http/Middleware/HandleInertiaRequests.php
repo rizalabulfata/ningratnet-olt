@@ -68,6 +68,12 @@ class HandleInertiaRequests extends Middleware
                         'viewAny' => Gate::forUser($user)->allows('settings.viewAny'),
                         'update' => Gate::forUser($user)->allows('settings.update'),
                     ],
+                    'users' => [
+                        'manage' => Gate::forUser($user)->allows('users.manage'),
+                    ],
+                    'roles' => [
+                        'manage' => Gate::forUser($user)->allows('roles.manage'),
+                    ],
                 ] : null,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',

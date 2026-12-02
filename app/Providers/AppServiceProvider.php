@@ -6,8 +6,10 @@ use App\Listeners\SendHorizonTelegramAlert;
 use App\Models\CommandLog;
 use App\Models\CommandProfile;
 use App\Models\Device;
+use App\Models\Role;
 use App\Models\Setting;
 use App\Models\TelegramUser;
+use App\Models\User;
 use App\Policies\CommandLogPolicy;
 use App\Policies\CommandProfilePolicy;
 use App\Policies\DevicePolicy;
@@ -89,6 +91,22 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('settings.viewAny', [SettingPolicy::class, 'viewAny']);
         Gate::define('settings.update', [SettingPolicy::class, 'update']);
+
+        Gate::define('users.manage', static fn (User $user): bool => $user->role_id !== null
+            ? $user->hasPermission('users.manage')
+            : $user->isSuperAdmin());
+
+        Gate::define('roles.manage', static fn (User $user): bool => $user->role_id !== null
+            ? $user->hasPermission('roles.manage')
+            : $user->isSuperAdmin());
+
+        Gate::before(static function (User $user, string $ability): ?bool {
+            if ($user->role_id !== null && in_array($ability, Role::allPermissionKeys(), true)) {
+                return $user->hasPermission($ability);
+            }
+
+            return null;
+        });
     }
 
     /**

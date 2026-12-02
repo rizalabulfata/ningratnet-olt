@@ -17,11 +17,57 @@ class TelegramAccessGuard
             return false;
         }
 
+        if ($user->role_id !== null && $user->roleModel !== null) {
+            return match ($action) {
+                ActionKey::Raw => $user->roleModel->hasPermission('telegram.cmd.raw'),
+                ActionKey::OnuReboot => $user->roleModel->hasPermission('telegram.cmd.reboot')
+                    || $user->roleModel->hasPermission('telegram.cmd.restart'),
+                ActionKey::DeviceInfo => $user->roleModel->hasPermission('telegram.cmd.olt'),
+                ActionKey::DeviceAlarms => $user->roleModel->hasPermission('telegram.cmd.alarms'),
+                ActionKey::PonList => $user->roleModel->hasPermission('telegram.cmd.olt'),
+                ActionKey::PortList => $user->roleModel->hasPermission('telegram.cmd.ports'),
+                ActionKey::OnuList => $user->roleModel->hasPermission('telegram.cmd.onustatus')
+                    || $user->roleModel->hasPermission('telegram.cmd.list'),
+                ActionKey::OnuOffline => $user->roleModel->hasPermission('telegram.cmd.offline'),
+                ActionKey::OnuOptical => $user->roleModel->hasPermission('telegram.cmd.optic')
+                    || $user->roleModel->hasPermission('telegram.cmd.cek'),
+                ActionKey::OnuFind => $user->roleModel->hasPermission('telegram.cmd.onu')
+                    || $user->roleModel->hasPermission('telegram.cmd.cek'),
+            };
+        }
+
         if ($action === ActionKey::Raw) {
             return $user->role === TelegramUserRole::Admin;
         }
 
         if ($action->isWrite()) {
+            return in_array($user->role, [TelegramUserRole::Admin, TelegramUserRole::Technician], true);
+        }
+
+        return in_array($user->role, [
+            TelegramUserRole::Admin,
+            TelegramUserRole::Technician,
+            TelegramUserRole::Viewer,
+        ], true);
+    }
+
+    public function canRunCommand(TelegramUser $user, string $command): bool
+    {
+        if (! $user->isActive()) {
+            return false;
+        }
+
+        $cmd = strtolower(ltrim($command, '/'));
+
+        if ($user->role_id !== null && $user->roleModel !== null) {
+            return $user->roleModel->hasPermission("telegram.cmd.{$cmd}");
+        }
+
+        if ($cmd === 'raw') {
+            return $user->role === TelegramUserRole::Admin;
+        }
+
+        if (in_array($cmd, ['reboot', 'restart'], true)) {
             return in_array($user->role, [TelegramUserRole::Admin, TelegramUserRole::Technician], true);
         }
 

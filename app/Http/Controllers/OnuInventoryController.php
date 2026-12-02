@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Domain\Olt\DTO\OpticalInfo;
@@ -256,6 +257,7 @@ class OnuInventoryController extends Controller
         $error = null;
         $optical = null;
         $liveStatus = null;
+        $liveReason = null;
 
         try {
             $results = $actionService->runMany(
@@ -280,17 +282,63 @@ class OnuInventoryController extends Controller
                 if ($optical?->status !== null) {
                     $liveStatus = $optical->status;
                 }
+
+                if ($optical?->reason !== null && trim($optical->reason) !== '') {
+                    $liveReason = trim($optical->reason);
+                }
             }
 
-            if ($liveStatus === null) {
+            if ($liveStatus === null || $liveReason === null) {
                 $findResult = $results[ActionKey::OnuFind->value] ?? null;
 
                 if ($findResult !== null && is_array($findResult->data) && isset($findResult->data[0])) {
                     $first = $findResult->data[0];
                     $onu = $first instanceof Onu ? $first : (is_array($first) ? Onu::fromArray($first) : null);
 
-                    if ($onu?->status !== null) {
+                    if ($liveStatus === null && $onu?->status !== null) {
                         $liveStatus = $onu->status;
+                    }
+
+                    if ($liveReason === null && $onu?->reason !== null && trim($onu->reason) !== '') {
+                        $liveReason = trim($onu->reason);
+                    }
+                }
+            }
+
+            if ($liveStatus === null && $optical !== null && $this->hasValidOpticalReading($optical)) {
+                $liveStatus = 'Online';
+            }
+
+            $effectiveStatus = $liveStatus ?? $onuInventory->status;
+            $isOnline = $this->isOnlineStatus($effectiveStatus);
+            $isOffline = $this->isOfflineStatus($effectiveStatus);
+
+            if ($isOffline && $liveReason === null && ! $device->usesWebTransport()) {
+                $driver = app(DriverResolver::class)->resolve($device);
+
+                if ($driver->supports($device, ActionKey::OnuOffline)) {
+                    try {
+                        $offlineResult = $actionService->run(
+                            device: $device,
+                            action: ActionKey::OnuOffline,
+                            params: [],
+                            actor: $request->user(),
+                            forceFresh: false,
+                        );
+
+                        if (is_array($offlineResult->data)) {
+                            foreach ($offlineResult->data as $item) {
+                                $off = $item instanceof Onu ? $item : (is_array($item) ? Onu::fromArray($item) : null);
+
+                                if ($off !== null && $off->id === $onuInventory->onu_id && $off->reason !== null && trim($off->reason) !== '') {
+                                    $liveReason = trim($off->reason);
+
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Throwable) {
+                        // Best-effort offline reason lookup
                     }
                 }
             }
@@ -312,6 +360,12 @@ class OnuInventoryController extends Controller
                     $updates['status'] = $liveStatus;
                 }
 
+                if ($isOnline) {
+                    $updates['reason'] = null;
+                } elseif ($liveReason !== null) {
+                    $updates['reason'] = $liveReason;
+                }
+
                 $onuInventory->update($updates);
                 $onuInventory->refresh();
             }
@@ -322,6 +376,8 @@ class OnuInventoryController extends Controller
         }
 
         $durationMs = (int) round((hrtime(true) - $start) / 1_000_000);
+        $resolvedStatus = $liveStatus ?? $onuInventory->status;
+        $resolvedIsOnline = $this->isOnlineStatus($resolvedStatus);
 
         return response()->json([
             'ok' => $ok,
@@ -336,7 +392,8 @@ class OnuInventoryController extends Controller
                 'name' => $onuInventory->name,
                 'mac' => $onuInventory->mac,
                 'sn' => $onuInventory->sn,
-                'status' => $liveStatus ?? $onuInventory->status,
+                'status' => $resolvedStatus,
+                'reason' => $resolvedIsOnline ? null : ($liveReason ?? $onuInventory->reason),
                 'rx_power' => $optical?->rxPower ?? $onuInventory->rx_power,
                 'tx_power' => $optical?->txPower ?? $onuInventory->tx_power,
                 'temperature' => $optical?->temperature,
@@ -379,5 +436,32 @@ class OnuInventoryController extends Controller
             ->when($signal === 'unknown', static fn (Builder $q) => $q->where(static function (Builder $inner): void {
                 $inner->whereNull('rx_power')->orWhere('rx_power', '>', 0)->orWhere('rx_power', '<', -40);
             }));
+    }
+
+    private function isOnlineStatus(?string $status): bool
+    {
+        return in_array(mb_strtolower(trim((string) $status)), self::ONLINE_STATUSES, true);
+    }
+
+    private function hasValidOpticalReading(OpticalInfo $optical): bool
+    {
+        $validRx = $optical->rxPower !== null && $optical->rxPower >= -40.0 && $optical->rxPower <= 0.0;
+        $validTx = $optical->txPower !== null && $optical->txPower >= -40.0 && $optical->txPower <= 10.0;
+
+        return $validRx || $validTx;
+    }
+
+    private function isOfflineStatus(?string $status): bool
+    {
+        $lower = mb_strtolower(trim((string) $status));
+
+        if ($lower === '') {
+            return false;
+        }
+
+        return in_array($lower, self::OFFLINE_STATUSES, true)
+            || str_contains($lower, 'off')
+            || str_contains($lower, 'los')
+            || str_contains($lower, 'dying');
     }
 }

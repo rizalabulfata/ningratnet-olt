@@ -191,3 +191,113 @@ test('single onu check falls back to last known values when olt throws', functio
         ->assertJsonPath('error', 'Timed out')
         ->assertJsonPath('onu.rx_power', -18.5);
 });
+
+test('single onu check persists offline reason and clears reason when online', function () {
+    $user = User::factory()->create(['role' => UserRole::Viewer]);
+    $olt = Device::factory()->create(['name' => 'OLT-Kantor']);
+
+    $inventory = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/2/4:20',
+        'pon_port' => '0/2/4',
+        'name' => 'mila_tonggel',
+        'status' => 'Normal',
+        'reason' => null,
+    ]);
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('runMany')
+        ->once()
+        ->andReturn([
+            ActionKey::OnuOptical->value => new ActionResult(
+                action: ActionKey::OnuOptical,
+                success: true,
+                data: new OpticalInfo(status: 'Down', reason: 'Dying_gasp'),
+            ),
+            ActionKey::OnuFind->value => new ActionResult(
+                action: ActionKey::OnuFind,
+                success: true,
+                data: [],
+            ),
+        ]);
+    $this->app->instance(ActionService::class, $actionService);
+
+    $this->actingAs($user)
+        ->postJson("/onu-inventory/{$inventory->id}/check")
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('onu.status', 'Down')
+        ->assertJsonPath('onu.reason', 'Dying_gasp');
+
+    expect($inventory->fresh()->reason)->toBe('Dying_gasp');
+
+    $actionServiceOnline = Mockery::mock(ActionService::class);
+    $actionServiceOnline->shouldReceive('runMany')
+        ->once()
+        ->andReturn([
+            ActionKey::OnuOptical->value => new ActionResult(
+                action: ActionKey::OnuOptical,
+                success: true,
+                data: new OpticalInfo(rxPower: -18.0, txPower: 2.1, status: 'Up', reason: null),
+            ),
+            ActionKey::OnuFind->value => new ActionResult(
+                action: ActionKey::OnuFind,
+                success: true,
+                data: [],
+            ),
+        ]);
+    $this->app->instance(ActionService::class, $actionServiceOnline);
+
+    $this->actingAs($user)
+        ->postJson("/onu-inventory/{$inventory->id}/check")
+        ->assertOk()
+        ->assertJsonPath('onu.status', 'Up')
+        ->assertJsonPath('onu.reason', null);
+
+    expect($inventory->fresh()->reason)->toBeNull();
+});
+
+test('single onu check infers Online when valid optical readings return without explicit status (tofa_cangkreng)', function () {
+    $user = User::factory()->create(['role' => UserRole::Viewer]);
+    $olt = Device::factory()->create(['name' => 'OLT Cangkreng']);
+
+    $inventory = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/4:17',
+        'pon_port' => '0/4',
+        'name' => 'tofa_cangkreng',
+        'status' => 'Down',
+        'reason' => 'Timeout',
+        'rx_power' => -21.31,
+        'tx_power' => 2.36,
+    ]);
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('runMany')
+        ->once()
+        ->andReturn([
+            ActionKey::OnuOptical->value => new ActionResult(
+                action: ActionKey::OnuOptical,
+                success: true,
+                data: new OpticalInfo(rxPower: -21.31, txPower: 2.30, temperature: 42.0, voltage: 3.0, biasCurrent: 16.0, status: null),
+            ),
+            ActionKey::OnuFind->value => new ActionResult(
+                action: ActionKey::OnuFind,
+                success: true,
+                data: [],
+            ),
+        ]);
+    $this->app->instance(ActionService::class, $actionService);
+
+    $this->actingAs($user)
+        ->postJson("/onu-inventory/{$inventory->id}/check")
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('onu.status', 'Online')
+        ->assertJsonPath('onu.reason', null)
+        ->assertJsonPath('onu.rx_power', -21.31);
+
+    $fresh = $inventory->fresh();
+    expect($fresh->status)->toBe('Online')
+        ->and($fresh->reason)->toBeNull();
+});

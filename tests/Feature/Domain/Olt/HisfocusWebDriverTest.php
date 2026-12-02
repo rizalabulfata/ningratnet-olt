@@ -2,16 +2,25 @@
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\Actions\TestDeviceConnection;
+use App\Domain\Olt\ActionService;
 use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\Drivers\HisfocusWebDriver;
 use App\Domain\Olt\Drivers\ProfileDriver;
+use App\Domain\Olt\DTO\ActionResult;
 use App\Domain\Olt\DTO\DeviceInfo;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\DTO\OpticalInfo;
+use App\Domain\Olt\Parsers\DtoMapper;
 use App\Enums\DeviceTransport;
 use App\Enums\UserRole;
+use App\Jobs\SyncOnuInventoryJob;
+use App\Models\CommandProfile;
 use App\Models\Device;
+use App\Models\OnuInventory;
 use App\Models\User;
+use App\Telegram\Formatters\OnuDetailFormatter;
+use App\Telegram\Formatters\TelegramMessageFormatter;
+use Database\Seeders\StarterVendorProfilesSeeder;
 use Illuminate\Support\Facades\Http;
 
 test('HisfocusWebDriver parses system.asp and onuAllPonOnuList.asp', function () {
@@ -80,7 +89,13 @@ HTML;
         ->and($opticalResult->data->txPower)->toBe(2.06)
         ->and($opticalResult->data->temperature)->toBe(56.0)
         ->and($opticalResult->data->voltage)->toBe(3.0)
-        ->and($opticalResult->data->biasCurrent)->toBe(11.0);
+        ->and($opticalResult->data->biasCurrent)->toBe(11.0)
+        ->and($opticalResult->data->reason)->toBeNull();
+
+    $offlineOptical = $driver->execute($device, ActionKey::OnuOptical, ['onu_id' => '0/1/2:22']);
+    expect($offlineOptical->data)->toBeInstanceOf(OpticalInfo::class)
+        ->and($offlineOptical->data->status)->toBe('Down')
+        ->and($offlineOptical->data->reason)->toBe('Timeout');
 });
 
 test('DriverResolver and TestDeviceConnection honor DeviceTransport::Web', function () {
@@ -134,4 +149,76 @@ test('DeviceController stores and updates web transport settings', function () {
         ->and($device->web_port)->toBe(8080)
         ->and($device->web_username)->toBe('admin')
         ->and($device->web_password)->toBe('web-pw');
+});
+
+test('DtoMapper defaults offline status and SyncOnuInventoryJob enriches offline reasons', function () {
+    $this->seed(StarterVendorProfilesSeeder::class);
+
+    $mapped = app(DtoMapper::class)->map(
+        ActionKey::OnuOffline,
+        [
+            ['id' => '0/2/1:6', 'pon_port' => '0/2/1', 'mac' => 'c0:bf:c0:a4:71:50', 'reason' => 'power off'],
+        ],
+    );
+
+    expect($mapped->data)->toHaveCount(1)
+        ->and($mapped->data[0]->status)->toBe('Offline')
+        ->and($mapped->data[0]->reason)->toBe('power off');
+
+    $tarmoc = CommandProfile::query()->where('name', 'Tarmoc EPON')->firstOrFail();
+    $device = Device::factory()->for($tarmoc, 'commandProfile')->create([
+        'name' => 'OLT-TARMOC-OFFLINE',
+        'transport' => DeviceTransport::Telnet,
+    ]);
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('run')
+        ->once()
+        ->with($device, ActionKey::OnuList, [], null, true)
+        ->andReturn(new ActionResult(
+            action: ActionKey::OnuList,
+            success: true,
+            data: [
+                new Onu(id: '0/2/1:1', ponPort: '0/2/1', name: 'online_user', status: 'Normal', reason: 'old reason'),
+                new Onu(id: '0/2/1:6', ponPort: '0/2/1', name: 'off_user', status: 'Offline', reason: null),
+            ],
+        ));
+    $actionService->shouldReceive('run')
+        ->once()
+        ->with($device, ActionKey::OnuOffline, [], null, true)
+        ->andReturn(new ActionResult(
+            action: ActionKey::OnuOffline,
+            success: true,
+            data: [
+                new Onu(id: '0/2/1:6', ponPort: '0/2/1', status: 'Offline', reason: 'power off'),
+            ],
+        ));
+
+    $count = (new SyncOnuInventoryJob($device->id))->syncDevice($device, $actionService);
+
+    expect($count)->toBe(2);
+
+    $online = OnuInventory::query()->where('device_id', $device->id)->where('onu_id', '0/2/1:1')->firstOrFail();
+    $offline = OnuInventory::query()->where('device_id', $device->id)->where('onu_id', '0/2/1:6')->firstOrFail();
+
+    expect($online->reason)->toBeNull()
+        ->and($offline->reason)->toBe('power off');
+
+    $formatted = app(OnuDetailFormatter::class)->format($offline, locale: 'en');
+    expect($formatted)->toContain('Reason: power off');
+
+    $msgFormatter = app(TelegramMessageFormatter::class);
+    $optMsg = $msgFormatter->format($device, new ActionResult(
+        action: ActionKey::OnuOptical,
+        success: true,
+        data: new OpticalInfo(onu: '0/1/2:22', status: 'Down', reason: 'Dying_gasp'),
+    ));
+    $offMsg = $msgFormatter->format($device, new ActionResult(
+        action: ActionKey::OnuOffline,
+        success: true,
+        data: [new Onu(id: '0/2/1:6', status: 'Offline', reason: 'power off')],
+    ));
+
+    expect($optMsg->html)->toContain('Reason: Dying_gasp')
+        ->and($offMsg->html)->toContain('power off');
 });

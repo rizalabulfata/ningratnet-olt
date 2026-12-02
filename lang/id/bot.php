@@ -34,7 +34,7 @@ return [
     'messages' => [
         'loading' => '⏳ Mengambil data dari OLT…',
         'last_data_suffix' => '(data terakhir)',
-        'cek_usage' => 'Format: /cek onu <nama>',
+        'cek_usage' => 'Format: /cek <nama>',
         'restart_usage' => 'Format: /restart onu <nama>',
         'restart_confirm' => 'Konfirmasi restart ONU berikut?',
         'restart_cooldown' => 'ONU baru saja di-restart, coba lagi dalam :seconds detik.',

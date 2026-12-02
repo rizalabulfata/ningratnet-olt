@@ -2,7 +2,6 @@
 
 namespace App\Telegram\Handlers;
 
-use App\Domain\Olt\ActionKey;
 use App\Enums\DeviceStatus;
 use App\Models\Device;
 use App\Models\Setting;
@@ -68,11 +67,7 @@ class StartHelpOltsHandler
         foreach ($this->registry->enabledCommands() as $item) {
             $cmd = $item['command'];
 
-            if ($cmd === 'raw' && ! $this->guard->canPerformAction($user, ActionKey::Raw)) {
-                continue;
-            }
-
-            if ($cmd === 'reboot' && ! $this->guard->canPerformAction($user, ActionKey::OnuReboot)) {
+            if (! $this->guard->canRunCommand($user, $cmd)) {
                 continue;
             }
 

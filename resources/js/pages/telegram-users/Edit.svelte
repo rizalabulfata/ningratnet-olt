@@ -29,6 +29,7 @@
     let {
         telegramUser,
         roles,
+        policyRoles = [],
         devices,
         groups,
     }: {
@@ -39,10 +40,12 @@
             name: string;
             status: string;
             role: string;
+            role_id: number | null;
             device_ids: number[];
             device_group_ids: number[];
         };
         roles: Array<{ value: string; label: string }>;
+        policyRoles?: Array<{ id: number; name: string; slug: string }>;
         devices: Array<{
             id: number;
             name: string;
@@ -58,6 +61,7 @@
     const form = useForm(
         untrack(() => ({
             role: telegramUser.role,
+            role_id: telegramUser.role_id,
             device_ids: [...telegramUser.device_ids],
             device_group_ids: [...telegramUser.device_group_ids],
         })),
@@ -116,18 +120,33 @@
     </PageHeader>
 
     <form onsubmit={submit} class="grid max-w-4xl gap-6">
-        <div class="rounded-xl border border-border bg-card p-6">
+        <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
             <FormField label="Bot Role" forId="role" error={form.errors.role} required>
                 <select
                     id="role"
                     bind:value={form.role}
-                    class="h-9 max-w-xs rounded-md border border-input bg-background px-3 text-sm"
+                    class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                     {#each roles as r (r.value)}
                         <option value={r.value}>{r.label}</option>
                     {/each}
                 </select>
             </FormField>
+
+            {#if policyRoles.length > 0}
+                <FormField label="Permission Policy Role" forId="role_id" error={form.errors.role_id}>
+                    <select
+                        id="role_id"
+                        bind:value={form.role_id}
+                        class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                        <option value={null}>Use legacy Bot Role</option>
+                        {#each policyRoles as pr (pr.id)}
+                            <option value={pr.id}>{pr.name}</option>
+                        {/each}
+                    </select>
+                </FormField>
+            {/if}
         </div>
 
         <div class="grid gap-4 rounded-xl border border-border bg-card p-6">

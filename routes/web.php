@@ -13,8 +13,10 @@ use App\Http\Controllers\OnuInventoryController;
 use App\Http\Controllers\ParserTesterController;
 use App\Http\Controllers\ProfileActionController;
 use App\Http\Controllers\QuickSearchController;
+use App\Http\Controllers\RoleController;
 use App\Http\Controllers\TelegramUserController;
 use App\Http\Controllers\TelegramWebhookController;
+use App\Http\Controllers\UserManagementController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
 use Illuminate\Support\Facades\Route;
 
@@ -174,6 +176,38 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('bot-settings/test-webhook', [BotSettingController::class, 'testWebhook'])
         ->middleware('can:settings.viewAny')
         ->name('bot-settings.test-webhook');
+
+    Route::get('users', [UserManagementController::class, 'index'])
+        ->middleware('can:users.manage')
+        ->name('users.index');
+
+    Route::post('users', [UserManagementController::class, 'store'])
+        ->middleware('can:users.manage')
+        ->name('users.store');
+
+    Route::put('users/{user}', [UserManagementController::class, 'update'])
+        ->middleware('can:users.manage')
+        ->name('users.update');
+
+    Route::delete('users/{user}', [UserManagementController::class, 'destroy'])
+        ->middleware('can:users.manage')
+        ->name('users.destroy');
+
+    Route::get('roles', [RoleController::class, 'index'])
+        ->middleware('can:roles.manage')
+        ->name('roles.index');
+
+    Route::post('roles', [RoleController::class, 'store'])
+        ->middleware('can:roles.manage')
+        ->name('roles.store');
+
+    Route::put('roles/{role}', [RoleController::class, 'update'])
+        ->middleware('can:roles.manage')
+        ->name('roles.update');
+
+    Route::delete('roles/{role}', [RoleController::class, 'destroy'])
+        ->middleware('can:roles.manage')
+        ->name('roles.destroy');
 
     Route::get('onu-inventory', [OnuInventoryController::class, 'index'])
         ->middleware('can:devices.viewAny')

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\DTO\PonPort;
 use App\Domain\Olt\Profiles\ProfileResolver;
@@ -89,13 +90,15 @@ class SyncOnuInventoryJob implements ShouldQueue
                 'rx_power' => $onu->rxPower,
                 'tx_power' => $onu->txPower,
                 'distance' => $onu->distance,
-                'reason' => $onu->reason,
+                'reason' => $this->isOnlineStatus($onu->status) ? null : $onu->reason,
                 'synced_at' => $now,
                 'missing_since' => null,
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
         }
+
+        $rowsByOnuId = $this->enrichOfflineReasons($device, $actionService, $rowsByOnuId);
 
         $rows = array_values($rowsByOnuId);
 
@@ -145,6 +148,90 @@ class SyncOnuInventoryJob implements ShouldQueue
         ])->save();
 
         return count($rows);
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $rowsByOnuId
+     * @return array<string, array<string, mixed>>
+     */
+    private function enrichOfflineReasons(Device $device, ActionService $actionService, array $rowsByOnuId): array
+    {
+        if ($device->usesWebTransport()) {
+            return $rowsByOnuId;
+        }
+
+        $needsOfflineReason = false;
+
+        foreach ($rowsByOnuId as $row) {
+            $status = is_string($row['status'] ?? null) ? $row['status'] : null;
+
+            if ($this->isOfflineStatus($status) && ($row['reason'] ?? null) === null) {
+                $needsOfflineReason = true;
+
+                break;
+            }
+        }
+
+        if (! $needsOfflineReason) {
+            return $rowsByOnuId;
+        }
+
+        $driver = app(DriverResolver::class)->resolve($device);
+
+        if (! $driver->supports($device, ActionKey::OnuOffline)) {
+            return $rowsByOnuId;
+        }
+
+        try {
+            $offlineResult = $actionService->run($device, ActionKey::OnuOffline, [], forceFresh: true);
+        } catch (Throwable) {
+            return $rowsByOnuId;
+        }
+
+        if (! is_array($offlineResult->data)) {
+            return $rowsByOnuId;
+        }
+
+        foreach ($offlineResult->data as $item) {
+            $off = $item instanceof Onu ? $item : (is_array($item) ? Onu::fromArray($item) : null);
+
+            if ($off === null || $off->id === '' || ! isset($rowsByOnuId[$off->id])) {
+                continue;
+            }
+
+            if ($off->reason !== null && trim($off->reason) !== '') {
+                $rowsByOnuId[$off->id]['reason'] = trim($off->reason);
+            }
+
+            $existingStatus = $rowsByOnuId[$off->id]['status'] ?? null;
+
+            if (! is_string($existingStatus) || trim($existingStatus) === '') {
+                $rowsByOnuId[$off->id]['status'] = $off->status ?? 'Offline';
+            }
+        }
+
+        return $rowsByOnuId;
+    }
+
+    private function isOnlineStatus(?string $status): bool
+    {
+        $lower = mb_strtolower(trim((string) $status));
+
+        return in_array($lower, ['up', 'online', 'normal', 'working', 'activated'], true);
+    }
+
+    private function isOfflineStatus(?string $status): bool
+    {
+        $lower = mb_strtolower(trim((string) $status));
+
+        if ($lower === '') {
+            return false;
+        }
+
+        return in_array($lower, ['down', 'offline', 'los', 'dyinggasp', 'dying_gasp', 'deregistered'], true)
+            || str_contains($lower, 'off')
+            || str_contains($lower, 'los')
+            || str_contains($lower, 'dying');
     }
 
     /**

@@ -9,7 +9,9 @@
     import Router from '@lucide/svelte/icons/router';
     import ScrollText from '@lucide/svelte/icons/scroll-text';
     import Settings from '@lucide/svelte/icons/settings';
+    import Shield from '@lucide/svelte/icons/shield';
     import Terminal from '@lucide/svelte/icons/terminal';
+    import UserCog from '@lucide/svelte/icons/user-cog';
     import Users from '@lucide/svelte/icons/users';
     import type { Snippet } from 'svelte';
     import AppLogo from '@/components/AppLogo.svelte';
@@ -34,7 +36,9 @@
     import { index as devicesIndex } from '@/routes/devices';
     import { index as onuInventoryIndex } from '@/routes/onu-inventory';
     import { edit as profileEdit } from '@/routes/profile';
+    import { index as rolesIndex } from '@/routes/roles';
     import { index as telegramUsersIndex } from '@/routes/telegram-users';
+    import { index as usersIndex } from '@/routes/users';
     import type { NavItem } from '@/types';
 
     let {
@@ -101,6 +105,22 @@
                 title: 'Bot Settings',
                 href: botSettingsIndex(),
                 icon: Bot,
+            });
+        }
+
+        if (can?.users?.manage) {
+            items.push({
+                title: 'Users',
+                href: usersIndex(),
+                icon: UserCog,
+            });
+        }
+
+        if (can?.roles?.manage) {
+            items.push({
+                title: 'Roles & Permissions',
+                href: rolesIndex(),
+                icon: Shield,
             });
         }
 

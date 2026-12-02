@@ -123,6 +123,7 @@
             mac: string | null;
             sn: string | null;
             status: string | null;
+            reason: string | null;
             rx_power: number | null;
             tx_power: number | null;
             temperature: number | null;
@@ -585,6 +586,9 @@
                 </td>
                 <td class="px-4 py-3">
                     <StatusBadge status={item.status ?? 'unknown'} />
+                    {#if item.reason}
+                        <p class="mt-0.5 text-[11px] text-muted-foreground">{item.reason}</p>
+                    {/if}
                 </td>
                 <td class="px-4 py-3">
                     <div class="font-mono text-xs tabular-nums">
@@ -668,6 +672,14 @@
                         <p class="text-xs text-muted-foreground">MAC / SN</p>
                         <p class="mt-1 font-mono text-xs">{detail.mac ?? detail.sn ?? '—'}</p>
                     </div>
+                    {#if detail.reason}
+                        <div class="col-span-2">
+                            <p class="text-xs text-muted-foreground">Offline Reason</p>
+                            <p class="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                                {detail.reason}
+                            </p>
+                        </div>
+                    {/if}
                     <div>
                         <p class="text-xs text-muted-foreground">RX Power</p>
                         <p class={`mt-1 font-mono font-medium tabular-nums ${formatSignalClass(detail.rx_power)}`}>

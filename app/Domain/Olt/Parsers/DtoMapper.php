@@ -109,6 +109,11 @@ class DtoMapper
 
             /** @var array<string, mixed> $assoc */
             $assoc = $row;
+
+            if ($action === ActionKey::OnuOffline && (! isset($assoc['status']) || trim((string) $assoc['status']) === '')) {
+                $assoc['status'] = 'Offline';
+            }
+
             $value = $assoc[$requiredField] ?? null;
 
             if (! is_scalar($value) || trim((string) $value) === '') {
