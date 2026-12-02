@@ -20,6 +20,7 @@
     import Cpu from '@lucide/svelte/icons/cpu';
     import Download from '@lucide/svelte/icons/download';
     import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+    import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
     import WifiOff from '@lucide/svelte/icons/wifi-off';
     import AppHead from '@/components/AppHead.svelte';
     import DataTable from '@/components/DataTable.svelte';
@@ -108,6 +109,11 @@
     let signalFilter = $state('');
     let loading = $state(false);
     let syncingId = $state<number | 'all' | null>(null);
+    let filterModalOpen = $state(false);
+    let draftDevice = $state('');
+    let draftPon = $state('');
+    let draftStatus = $state('');
+    let draftSignal = $state('');
 
     type OnuCheckResponse = {
         ok: boolean;
@@ -161,15 +167,18 @@
     });
 
     const columns: ColumnDef[] = [
-        { key: 'device', label: 'OLT' },
-        { key: 'onu_id', label: 'ONU ID', sortable: true },
+        { key: 'onu_id', label: 'OLT / ONU ID', sortable: true },
         { key: 'name', label: 'Name', sortable: true },
         { key: 'mac', label: 'MAC / SN' },
         { key: 'status', label: 'Status', sortable: true },
         { key: 'rx_power', label: 'Rx / Tx (dBm)', sortable: true },
         { key: 'distance', label: 'Distance', sortable: true, class: 'text-right' },
         { key: 'synced_at', label: 'Synced', sortable: true },
-        { key: 'actions', label: 'Actions', class: 'text-right' },
+        {
+            key: 'actions',
+            label: 'Action',
+            class: 'sticky right-0 z-20 bg-muted text-right shadow-[-1px_0_0_0_var(--border),-8px_0_12px_-8px_rgba(0,0,0,0.22)] md:static md:z-auto md:bg-transparent md:shadow-none',
+        },
     ];
 
     function navigate(next: {
@@ -214,6 +223,31 @@
         statusFilter = '';
         signalFilter = '';
         navigate({ search: '', page: 1 });
+    }
+
+    function openFilterModal() {
+        draftDevice = deviceFilter;
+        draftPon = ponFilter;
+        draftStatus = statusFilter;
+        draftSignal = signalFilter;
+        filterModalOpen = true;
+    }
+
+    function applyModalFilters() {
+        deviceFilter = draftDevice;
+        ponFilter = draftPon;
+        statusFilter = draftStatus;
+        signalFilter = draftSignal;
+        filterModalOpen = false;
+        navigate({ page: 1 });
+    }
+
+    function clearModalFilters() {
+        draftDevice = '';
+        draftPon = '';
+        draftStatus = '';
+        draftSignal = '';
+        applyModalFilters();
     }
 
     function triggerSync(deviceId: number | null, immediate = false) {
@@ -310,6 +344,10 @@
         return new Date(iso).toLocaleString();
     }
 
+    const activeFilterCount = $derived(
+        [deviceFilter, ponFilter, statusFilter, signalFilter].filter(Boolean).length,
+    );
+
     const activeFilters = $derived(
         hasActiveFilters({
             search,
@@ -337,7 +375,7 @@
 
 <AppHead title="ONU Inventory" />
 
-<div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
+<div class="flex w-full min-w-0 max-w-full flex-1 flex-col gap-4 p-3 sm:gap-6 sm:p-4 md:p-6">
     <PageHeader
         title="ONU Inventory"
         description="Search, inspect, and sync ONUs across all OLTs."
@@ -347,7 +385,8 @@
                 {#snippet children(props)}
                     <a {...props} href={exportHref}>
                         <Download class="mr-1.5 size-4" />
-                        Export CSV
+                        <span class="sm:hidden">Export</span>
+                        <span class="hidden sm:inline">Export CSV</span>
                     </a>
                 {/snippet}
             </Button>
@@ -360,7 +399,8 @@
                     onclick={() => triggerSync(deviceFilter ? Number(deviceFilter) : null, false)}
                 >
                     <RefreshCw class={`mr-1.5 size-4 ${syncingId !== null ? 'animate-spin' : ''}`} />
-                    Queue Sync
+                    <span class="sm:hidden">Sync</span>
+                    <span class="hidden sm:inline">Queue Sync</span>
                 </Button>
                 <Button
                     type="button"
@@ -369,124 +409,132 @@
                     onclick={() => triggerSync(deviceFilter ? Number(deviceFilter) : null, true)}
                 >
                     <RefreshCw class={`mr-1.5 size-4 ${syncingId !== null ? 'animate-spin' : ''}`} />
-                    {deviceFilter ? 'Fetch from Selected OLT' : 'Fetch from All OLTs'}
+                    <span class="sm:hidden">Fetch</span>
+                    <span class="hidden sm:inline">
+                        {deviceFilter ? 'Fetch from Selected OLT' : 'Fetch from All OLTs'}
+                    </span>
                 </Button>
             {/if}
         {/snippet}
     </PageHeader>
 
     <!-- KPI Cards -->
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-            type="button"
-            class="flex items-center justify-between rounded-xl border border-border bg-card p-4 text-left transition hover:border-primary/50"
-            onclick={() => {
-                statusFilter = '';
-                signalFilter = '';
-                navigate({ page: 1 });
-            }}
-        >
-            <div>
-                <p class="text-xs font-medium text-muted-foreground">Total ONUs</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums">{stats.total}</p>
-            </div>
-            <Cpu class="size-5 text-muted-foreground" />
-        </button>
+    <div class="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 md:overflow-visible md:pb-0">
+        <div class="flex w-max snap-x snap-mandatory gap-2.5 md:grid md:w-full md:grid-cols-2 md:gap-4 lg:grid-cols-4">
+            <button
+                type="button"
+                class="flex w-[152px] shrink-0 snap-start items-center justify-between gap-2 rounded-xl border border-border bg-card p-3 text-left transition hover:border-primary/50 md:w-auto md:p-4"
+                onclick={() => {
+                    statusFilter = '';
+                    signalFilter = '';
+                    navigate({ page: 1 });
+                }}
+            >
+                <div>
+                    <p class="text-[11px] font-medium whitespace-nowrap text-muted-foreground sm:text-xs">Total ONUs</p>
+                    <p class="mt-0.5 text-xl font-semibold tabular-nums sm:mt-1 sm:text-2xl">{stats.total}</p>
+                </div>
+                <Cpu class="size-4 shrink-0 text-muted-foreground sm:size-5" />
+            </button>
 
-        <button
-            type="button"
-            class={`flex items-center justify-between rounded-xl border bg-card p-4 text-left transition hover:border-emerald-500/50 ${statusFilter === 'online' ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-border'}`}
-            onclick={() => {
-                statusFilter = statusFilter === 'online' ? '' : 'online';
-                signalFilter = '';
-                navigate({ page: 1 });
-            }}
-        >
-            <div>
-                <p class="text-xs font-medium text-muted-foreground">Online</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                    {stats.online}
-                </p>
-            </div>
-            <CheckCircle2 class="size-5 text-emerald-500" />
-        </button>
+            <button
+                type="button"
+                class={`flex w-[152px] shrink-0 snap-start items-center justify-between gap-2 rounded-xl border bg-card p-3 text-left transition hover:border-emerald-500/50 md:w-auto md:p-4 ${statusFilter === 'online' ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-border'}`}
+                onclick={() => {
+                    statusFilter = statusFilter === 'online' ? '' : 'online';
+                    signalFilter = '';
+                    navigate({ page: 1 });
+                }}
+            >
+                <div>
+                    <p class="text-[11px] font-medium whitespace-nowrap text-muted-foreground sm:text-xs">Online</p>
+                    <p class="mt-0.5 text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 sm:mt-1 sm:text-2xl">
+                        {stats.online}
+                    </p>
+                </div>
+                <CheckCircle2 class="size-4 shrink-0 text-emerald-500 sm:size-5" />
+            </button>
 
-        <button
-            type="button"
-            class={`flex items-center justify-between rounded-xl border bg-card p-4 text-left transition hover:border-red-500/50 ${statusFilter === 'offline' ? 'border-red-500 ring-1 ring-red-500/30' : 'border-border'}`}
-            onclick={() => {
-                statusFilter = statusFilter === 'offline' ? '' : 'offline';
-                signalFilter = '';
-                navigate({ page: 1 });
-            }}
-        >
-            <div>
-                <p class="text-xs font-medium text-muted-foreground">Offline</p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums text-red-600 dark:text-red-400">
-                    {stats.offline}
-                </p>
-            </div>
-            <WifiOff class="size-5 text-red-500" />
-        </button>
+            <button
+                type="button"
+                class={`flex w-[152px] shrink-0 snap-start items-center justify-between gap-2 rounded-xl border bg-card p-3 text-left transition hover:border-red-500/50 md:w-auto md:p-4 ${statusFilter === 'offline' ? 'border-red-500 ring-1 ring-red-500/30' : 'border-border'}`}
+                onclick={() => {
+                    statusFilter = statusFilter === 'offline' ? '' : 'offline';
+                    signalFilter = '';
+                    navigate({ page: 1 });
+                }}
+            >
+                <div>
+                    <p class="text-[11px] font-medium whitespace-nowrap text-muted-foreground sm:text-xs">Offline</p>
+                    <p class="mt-0.5 text-xl font-semibold tabular-nums text-red-600 dark:text-red-400 sm:mt-1 sm:text-2xl">
+                        {stats.offline}
+                    </p>
+                </div>
+                <WifiOff class="size-4 shrink-0 text-red-500 sm:size-5" />
+            </button>
 
-        <button
-            type="button"
-            class={`flex items-center justify-between rounded-xl border bg-card p-4 text-left transition hover:border-amber-500/50 ${signalFilter === 'weak' ? 'border-amber-500 ring-1 ring-amber-500/30' : 'border-border'}`}
-            onclick={() => {
-                signalFilter = signalFilter === 'weak' ? '' : 'weak';
-                statusFilter = '';
-                navigate({ page: 1 });
-            }}
-        >
-            <div>
-                <p class="text-xs font-medium text-muted-foreground">
-                    Weak Signal (&lt; {rxThreshold} dBm)
-                </p>
-                <p class="mt-1 text-2xl font-semibold tabular-nums text-amber-600 dark:text-amber-400">
-                    {stats.weak}
-                </p>
-            </div>
-            <AlertTriangle class="size-5 text-amber-500" />
-        </button>
+            <button
+                type="button"
+                class={`flex w-[152px] shrink-0 snap-start items-center justify-between gap-2 rounded-xl border bg-card p-3 text-left transition hover:border-amber-500/50 md:w-auto md:p-4 ${signalFilter === 'weak' ? 'border-amber-500 ring-1 ring-amber-500/30' : 'border-border'}`}
+                onclick={() => {
+                    signalFilter = signalFilter === 'weak' ? '' : 'weak';
+                    statusFilter = '';
+                    navigate({ page: 1 });
+                }}
+            >
+                <div>
+                    <p class="text-[11px] font-medium whitespace-nowrap text-muted-foreground sm:text-xs">
+                        <span class="md:hidden">Weak (&lt; {rxThreshold})</span>
+                        <span class="hidden md:inline">Weak Signal (&lt; {rxThreshold} dBm)</span>
+                    </p>
+                    <p class="mt-0.5 text-xl font-semibold tabular-nums text-amber-600 dark:text-amber-400 sm:mt-1 sm:text-2xl">
+                        {stats.weak}
+                    </p>
+                </div>
+                <AlertTriangle class="size-4 shrink-0 text-amber-500 sm:size-5" />
+            </button>
+        </div>
     </div>
 
     <!-- Per-OLT Sync Strip -->
     {#if olts.length > 0}
-        <div class="flex flex-wrap gap-2">
-            {#each olts as olt (olt.id)}
-                <div
-                    class={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${String(olt.id) === deviceFilter ? 'border-primary bg-primary/5' : 'border-border bg-card'}`}
-                >
-                    <button
-                        type="button"
-                        class="font-medium hover:underline"
-                        onclick={() => {
-                            deviceFilter = String(olt.id) === deviceFilter ? '' : String(olt.id);
-                            ponFilter = '';
-                            navigate({ page: 1 });
-                        }}
+        <div class="w-full min-w-0 max-w-full overflow-x-auto pb-1.5 md:overflow-visible md:pb-0">
+            <div class="flex w-max flex-nowrap items-center gap-2 md:w-full md:flex-wrap">
+                {#each olts as olt (olt.id)}
+                    <div
+                        class={`flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs whitespace-nowrap sm:px-3 ${String(olt.id) === deviceFilter ? 'border-primary bg-primary/5' : 'border-border bg-card'}`}
                     >
-                        {olt.name}
-                    </button>
-                    <span class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
-                        {olt.onu_count}
-                    </span>
-                    <span class="hidden text-muted-foreground sm:inline">
-                        {olt.last_synced_at ? `• ${formatSyncedAt(olt.last_synced_at)}` : '• Never synced'}
-                    </span>
-                    {#if can?.devices.update && olt.is_active}
                         <button
                             type="button"
-                            title={`Fetch ONUs from ${olt.name}`}
-                            class="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                            disabled={syncingId !== null}
-                            onclick={() => triggerSync(olt.id, true)}
+                            class="font-medium hover:underline"
+                            onclick={() => {
+                                deviceFilter = String(olt.id) === deviceFilter ? '' : String(olt.id);
+                                ponFilter = '';
+                                navigate({ page: 1 });
+                            }}
                         >
-                            <RefreshCw class={`size-3 ${syncingId === olt.id ? 'animate-spin' : ''}`} />
+                            {olt.name}
                         </button>
-                    {/if}
-                </div>
-            {/each}
+                        <span class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
+                            {olt.onu_count}
+                        </span>
+                        <span class="hidden text-muted-foreground sm:inline">
+                            {olt.last_synced_at ? `• ${formatSyncedAt(olt.last_synced_at)}` : '• Never synced'}
+                        </span>
+                        {#if can?.devices.update && olt.is_active}
+                            <button
+                                type="button"
+                                title={`Fetch ONUs from ${olt.name}`}
+                                class="ml-1 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                disabled={syncingId !== null}
+                                onclick={() => triggerSync(olt.id, true)}
+                            >
+                                <RefreshCw class={`size-3 ${syncingId === olt.id ? 'animate-spin' : ''}`} />
+                            </button>
+                        {/if}
+                    </div>
+                {/each}
+            </div>
         </div>
     {/if}
 
@@ -497,6 +545,7 @@
         bind:search
         searchPlaceholder="Search by customer name, ONU ID, MAC, SN, or OLT…"
         searchDebounceMs={600}
+        inlineMobileToolbar={true}
         sort={queryFilters.sort}
         direction={queryFilters.direction}
         {loading}
@@ -505,70 +554,88 @@
         onResetFilters={resetFilters}
     >
         {#snippet filters()}
-            <select
-                aria-label="Filter by OLT"
-                class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                value={deviceFilter}
-                onchange={(e) => {
-                    deviceFilter = (e.currentTarget as HTMLSelectElement).value;
-                    ponFilter = '';
-                    navigate({ page: 1 });
-                }}
+            <Button
+                type="button"
+                variant={activeFilterCount > 0 ? 'default' : 'outline'}
+                size="sm"
+                class="md:hidden"
+                onclick={openFilterModal}
             >
-                <option value="">All OLTs</option>
-                {#each olts as olt (olt.id)}
-                    <option value={String(olt.id)}>{olt.name}</option>
-                {/each}
-            </select>
+                <SlidersHorizontal class="mr-1.5 size-4" />
+                Filters
+                {#if activeFilterCount > 0}
+                    <span class="ml-1.5 inline-flex size-4 items-center justify-center rounded-full bg-primary-foreground/20 text-[10px] font-semibold tabular-nums">
+                        {activeFilterCount}
+                    </span>
+                {/if}
+            </Button>
 
-            <select
-                aria-label="Filter by PON Port"
-                class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                value={ponFilter}
-                onchange={(e) => {
-                    ponFilter = (e.currentTarget as HTMLSelectElement).value;
-                    navigate({ page: 1 });
-                }}
-            >
-                <option value="">All PON Ports</option>
-                {#each ponPorts as port (port)}
-                    <option value={port}>{port}</option>
-                {/each}
-            </select>
+            <div class="hidden md:flex md:flex-wrap md:items-center md:gap-2">
+                <select
+                    aria-label="Filter by OLT"
+                    class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                    value={deviceFilter}
+                    onchange={(e) => {
+                        deviceFilter = (e.currentTarget as HTMLSelectElement).value;
+                        ponFilter = '';
+                        navigate({ page: 1 });
+                    }}
+                >
+                    <option value="">All OLTs</option>
+                    {#each olts as olt (olt.id)}
+                        <option value={String(olt.id)}>{olt.name}</option>
+                    {/each}
+                </select>
 
-            <select
-                aria-label="Filter by Status"
-                class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                value={statusFilter}
-                onchange={(e) => {
-                    statusFilter = (e.currentTarget as HTMLSelectElement).value;
-                    navigate({ page: 1 });
-                }}
-            >
-                <option value="">All Status</option>
-                <option value="online">Online / Up</option>
-                <option value="offline">Offline / Down</option>
-            </select>
+                <select
+                    aria-label="Filter by PON Port"
+                    class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                    value={ponFilter}
+                    onchange={(e) => {
+                        ponFilter = (e.currentTarget as HTMLSelectElement).value;
+                        navigate({ page: 1 });
+                    }}
+                >
+                    <option value="">All PON Ports</option>
+                    {#each ponPorts as port (port)}
+                        <option value={port}>{port}</option>
+                    {/each}
+                </select>
 
-            <select
-                aria-label="Filter by Signal"
-                class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                value={signalFilter}
-                onchange={(e) => {
-                    signalFilter = (e.currentTarget as HTMLSelectElement).value;
-                    navigate({ page: 1 });
-                }}
-            >
-                <option value="">All Signals</option>
-                <option value="good">Good (≥ {rxThreshold} dBm)</option>
-                <option value="weak">Weak (&lt; {rxThreshold} dBm)</option>
-                <option value="unknown">No / Invalid Reading</option>
-            </select>
+                <select
+                    aria-label="Filter by Status"
+                    class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                    value={statusFilter}
+                    onchange={(e) => {
+                        statusFilter = (e.currentTarget as HTMLSelectElement).value;
+                        navigate({ page: 1 });
+                    }}
+                >
+                    <option value="">All Status</option>
+                    <option value="online">Online / Up</option>
+                    <option value="offline">Offline / Down</option>
+                </select>
+
+                <select
+                    aria-label="Filter by Signal"
+                    class="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
+                    value={signalFilter}
+                    onchange={(e) => {
+                        signalFilter = (e.currentTarget as HTMLSelectElement).value;
+                        navigate({ page: 1 });
+                    }}
+                >
+                    <option value="">All Signals</option>
+                    <option value="good">Good (≥ {rxThreshold} dBm)</option>
+                    <option value="weak">Weak (&lt; {rxThreshold} dBm)</option>
+                    <option value="unknown">No / Invalid Reading</option>
+                </select>
+            </div>
         {/snippet}
 
         {#snippet row(item)}
             {@const identifier = item.mac ?? item.sn}
-            <td class="px-4 py-3">
+            <td class="px-3 py-2.5 whitespace-nowrap sm:px-4 sm:py-3">
                     {#if item.device}
                         <Link
                             href={toUrl(devicesShow(item.device.id))}
@@ -579,16 +646,14 @@
                     {:else}
                         <span class="text-muted-foreground">—</span>
                     {/if}
+                    <p class="mt-0.5 font-mono text-[11px] text-muted-foreground">{item.onu_id}</p>
                 </td>
-                <td class="px-4 py-3">
-                    <span class="font-mono text-xs font-medium">{item.onu_id}</span>
-                </td>
-                <td class="px-4 py-3">
-                    <span class={item.name ? 'font-medium' : 'text-muted-foreground'}>
+                <td class="px-3 py-2.5 sm:px-4 sm:py-3">
+                    <span class={`block max-w-[160px] truncate sm:max-w-none ${item.name ? 'font-medium' : 'text-muted-foreground'}`}>
                         {item.name ?? 'NA'}
                     </span>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5 whitespace-nowrap sm:px-4 sm:py-3">
                     {#if identifier}
                         <button
                             type="button"
@@ -603,13 +668,13 @@
                         <span class="text-muted-foreground">—</span>
                     {/if}
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5 whitespace-nowrap sm:px-4 sm:py-3">
                     <StatusBadge status={item.status ?? 'unknown'} />
                     {#if item.reason}
                         <p class="mt-0.5 text-[11px] text-muted-foreground">{item.reason}</p>
                     {/if}
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5 whitespace-nowrap sm:px-4 sm:py-3">
                     <div class="font-mono text-xs tabular-nums">
                         <span class={formatSignalClass(item.rx_power)}>
                             {formatPower(item.rx_power)}
@@ -617,29 +682,30 @@
                         <span class="text-muted-foreground"> / {formatPower(item.tx_power, true)}</span>
                     </div>
                 </td>
-                <td class="px-4 py-3 text-right">
+                <td class="px-3 py-2.5 text-right whitespace-nowrap sm:px-4 sm:py-3">
                     <span class="font-mono text-xs tabular-nums text-muted-foreground">
                         {item.distance !== null ? `${item.distance} m` : '—'}
                     </span>
                 </td>
-                <td class="px-4 py-3">
+                <td class="px-3 py-2.5 whitespace-nowrap sm:px-4 sm:py-3">
                     <span class="text-xs text-muted-foreground">
                         {formatSyncedAt(item.synced_at)}
                     </span>
                 </td>
-                <td class="px-4 py-3 text-right">
+                <td class="sticky right-0 z-10 bg-card px-2.5 py-2.5 text-right whitespace-nowrap shadow-[-1px_0_0_0_var(--border),-8px_0_12px_-8px_rgba(0,0,0,0.22)] transition-colors group-hover:bg-muted md:static md:z-auto md:bg-transparent md:px-4 md:py-3 md:shadow-none md:group-hover:bg-transparent">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
+                        class="h-7 px-2 text-xs sm:h-8 sm:px-3 sm:text-sm"
                         disabled={!item.device || checkingId !== null}
                         onclick={() => checkOnu(item)}
                     >
                         {#if checkingId === item.id}
-                            <RefreshCw class="mr-1.5 size-3.5 animate-spin" />
+                            <RefreshCw class="mr-1 size-3.5 animate-spin sm:mr-1.5" />
                             Checking…
                         {:else}
-                            <Activity class="mr-1.5 size-3.5" />
+                            <Activity class="mr-1 size-3.5 sm:mr-1.5" />
                             Check
                         {/if}
                     </Button>
@@ -647,6 +713,95 @@
         {/snippet}
     </DataTable>
 </div>
+
+<Dialog bind:open={filterModalOpen}>
+    <DialogContent class="sm:max-w-md">
+        <div class="flex flex-col gap-1.5">
+            <DialogTitle>Filter ONU Inventory</DialogTitle>
+            <DialogDescription>
+                Narrow down ONUs by OLT, PON port, operational status, or optical signal.
+            </DialogDescription>
+        </div>
+
+        <div class="grid gap-3 py-2">
+            <div class="grid gap-1.5">
+                <label for="mobile-filter-olt" class="text-xs font-medium text-muted-foreground">
+                    OLT Device
+                </label>
+                <select
+                    id="mobile-filter-olt"
+                    class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                    value={draftDevice}
+                    onchange={(e) => {
+                        draftDevice = (e.currentTarget as HTMLSelectElement).value;
+                        draftPon = '';
+                    }}
+                >
+                    <option value="">All OLTs</option>
+                    {#each olts as olt (olt.id)}
+                        <option value={String(olt.id)}>{olt.name}</option>
+                    {/each}
+                </select>
+            </div>
+
+            <div class="grid gap-1.5">
+                <label for="mobile-filter-pon" class="text-xs font-medium text-muted-foreground">
+                    PON Port
+                </label>
+                <select
+                    id="mobile-filter-pon"
+                    class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                    bind:value={draftPon}
+                >
+                    <option value="">All PON Ports</option>
+                    {#each ponPorts as port (port)}
+                        <option value={port}>{port}</option>
+                    {/each}
+                </select>
+            </div>
+
+            <div class="grid gap-1.5">
+                <label for="mobile-filter-status" class="text-xs font-medium text-muted-foreground">
+                    Status
+                </label>
+                <select
+                    id="mobile-filter-status"
+                    class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                    bind:value={draftStatus}
+                >
+                    <option value="">All Status</option>
+                    <option value="online">Online / Up</option>
+                    <option value="offline">Offline / Down</option>
+                </select>
+            </div>
+
+            <div class="grid gap-1.5">
+                <label for="mobile-filter-signal" class="text-xs font-medium text-muted-foreground">
+                    Optical Signal
+                </label>
+                <select
+                    id="mobile-filter-signal"
+                    class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
+                    bind:value={draftSignal}
+                >
+                    <option value="">All Signals</option>
+                    <option value="good">Good (≥ {rxThreshold} dBm)</option>
+                    <option value="weak">Weak (&lt; {rxThreshold} dBm)</option>
+                    <option value="unknown">No / Invalid Reading</option>
+                </select>
+            </div>
+        </div>
+
+        <DialogFooter>
+            <Button type="button" variant="outline" size="sm" onclick={clearModalFilters}>
+                Clear Filters
+            </Button>
+            <Button type="button" size="sm" onclick={applyModalFilters}>
+                Apply Filters
+            </Button>
+        </DialogFooter>
+    </DialogContent>
+</Dialog>
 
 <Dialog bind:open={checkOpen}>
     <DialogContent class="sm:max-w-lg">

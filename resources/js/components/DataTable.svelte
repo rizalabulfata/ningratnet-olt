@@ -27,6 +27,7 @@
         emptyTitle = 'No records found',
         emptyDescription = 'Try adjusting your search or filters.',
         rowKey = 'id',
+        inlineMobileToolbar = false,
         onQueryChange,
         onResetFilters,
         hasFilters = false,
@@ -45,6 +46,7 @@
         emptyTitle?: string;
         emptyDescription?: string;
         rowKey?: string;
+        inlineMobileToolbar?: boolean;
         onQueryChange: (next: {
             search?: string;
             sort?: string;
@@ -79,9 +81,13 @@
     }
 </script>
 
-<div class="flex flex-col gap-4">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="relative w-full sm:max-w-xs">
+<div class="flex w-full min-w-0 max-w-full flex-col gap-4">
+    <div
+        class={inlineMobileToolbar
+            ? 'flex items-center gap-2 sm:justify-between'
+            : 'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'}
+    >
+        <div class={inlineMobileToolbar ? 'relative min-w-0 flex-1 sm:max-w-xs' : 'relative w-full sm:max-w-xs'}>
             <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
                 type="search"
@@ -93,7 +99,11 @@
             />
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div
+            class={inlineMobileToolbar
+                ? 'flex shrink-0 items-center gap-1.5 sm:flex-wrap sm:gap-2'
+                : 'flex flex-wrap items-center gap-2'}
+        >
             {#if filters}
                 {@render filters()}
             {/if}
@@ -111,12 +121,12 @@
     {:else if items.length === 0}
         <EmptyState title={emptyTitle} description={emptyDescription} />
     {:else}
-        <div class="overflow-x-auto rounded-xl border border-border bg-card">
+        <div class="w-full max-w-full overflow-x-auto rounded-xl border border-border bg-card">
             <table class="w-full border-collapse text-left text-sm">
                 <thead class="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
                     <tr>
                         {#each columns as col (col.key)}
-                            <th scope="col" class={`px-4 py-3 ${col.class ?? ''}`}>
+                            <th scope="col" class={`whitespace-nowrap px-3 py-2.5 sm:px-4 sm:py-3 ${col.class ?? ''}`}>
                                 {#if col.sortable}
                                     <button
                                         type="button"
@@ -141,7 +151,7 @@
                 </thead>
                 <tbody class="divide-y divide-border">
                     {#each items as item, idx (item[rowKey] ?? idx)}
-                        <tr class="transition-colors hover:bg-muted/30">
+                        <tr class="group transition-colors hover:bg-muted/30">
                             {@render row(item)}
                         </tr>
                     {/each}
@@ -150,11 +160,11 @@
         </div>
 
         {#if meta && meta.last_page > 1}
-            <div class="flex items-center justify-between text-sm text-muted-foreground">
-                <span>
+            <div class="flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+                <span class="text-xs sm:text-sm">
                     Page {meta.current_page} of {meta.last_page} ({meta.total} total)
                 </span>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center justify-between gap-2 sm:justify-end">
                     <Button
                         type="button"
                         variant="outline"
