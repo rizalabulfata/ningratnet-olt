@@ -20,7 +20,7 @@ use App\Http\Controllers\UserManagementController;
 use App\Http\Middleware\VerifyTelegramWebhookSecret;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', static fn () => auth()->check() ? redirect()->route('dashboard') : redirect()->route('login'))->name('home');
 
 Route::post('telegram/webhook', TelegramWebhookController::class)
     ->middleware(VerifyTelegramWebhookSecret::class)

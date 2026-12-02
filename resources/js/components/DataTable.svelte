@@ -23,6 +23,7 @@
         direction = 'asc',
         loading = false,
         searchPlaceholder = 'Search…',
+        searchDebounceMs = 500,
         emptyTitle = 'No records found',
         emptyDescription = 'Try adjusting your search or filters.',
         rowKey = 'id',
@@ -40,6 +41,7 @@
         direction?: SortDirection;
         loading?: boolean;
         searchPlaceholder?: string;
+        searchDebounceMs?: number;
         emptyTitle?: string;
         emptyDescription?: string;
         rowKey?: string;
@@ -57,12 +59,14 @@
 
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
+    $effect(() => () => clearTimeout(debounceTimer));
+
     function handleSearchInput(value: string) {
         search = value;
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => {
             onQueryChange({ search: value, sort, direction, page: 1 });
-        }, 250);
+        }, searchDebounceMs);
     }
 
     function handleSort(columnKey: string) {

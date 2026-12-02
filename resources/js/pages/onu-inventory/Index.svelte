@@ -140,12 +140,24 @@
     let checkResult = $state<OnuCheckResponse | null>(null);
     let checkError = $state<string | null>(null);
 
+    const SCROLL_STORAGE_KEY = 'onu-inventory:scrollY';
+
     $effect(() => {
         search = queryFilters.search ?? '';
         deviceFilter = queryFilters.device_id ?? '';
         ponFilter = queryFilters.pon_port ?? '';
         statusFilter = queryFilters.status ?? '';
         signalFilter = queryFilters.signal ?? '';
+    });
+
+    $effect(() => {
+        const saved = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+        if (saved !== null) {
+            const y = Number(saved);
+            if (!Number.isNaN(y) && y > 0) {
+                requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'instant' }));
+            }
+        }
     });
 
     const columns: ColumnDef[] = [
@@ -166,6 +178,8 @@
         direction?: SortDirection;
         page?: number;
     }) {
+        const scrollY = window.scrollY;
+        sessionStorage.setItem(SCROLL_STORAGE_KEY, String(scrollY));
         loading = true;
         router.get(
             toUrl(onuInventoryRoute()),
@@ -183,8 +197,12 @@
             }),
             {
                 preserveState: true,
+                preserveScroll: true,
                 replace: true,
-                onFinish: () => (loading = false),
+                onFinish: () => {
+                    loading = false;
+                    requestAnimationFrame(() => window.scrollTo({ top: scrollY, behavior: 'instant' }));
+                },
             },
         );
     }
@@ -478,6 +496,7 @@
         meta={onus}
         bind:search
         searchPlaceholder="Search by customer name, ONU ID, MAC, SN, or OLT…"
+        searchDebounceMs={600}
         sort={queryFilters.sort}
         direction={queryFilters.direction}
         {loading}

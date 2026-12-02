@@ -33,6 +33,7 @@ class BotSettingController extends Controller
                 'list_page_size' => (int) Setting::get('bot.list_page_size', 25),
                 'rx_warn_threshold_dbm' => (float) Setting::get('bot.rx_warn_threshold_dbm', -27),
                 'inventory_stale_minutes' => (int) Setting::get('bot.inventory_stale_minutes', 30),
+                'password_reset_channels' => (string) Setting::get('auth.password_reset_channels', 'both'),
             ],
         ]);
     }
@@ -55,6 +56,7 @@ class BotSettingController extends Controller
             'list_page_size' => ['nullable', 'integer', 'min:5', 'max:100'],
             'rx_warn_threshold_dbm' => ['nullable', 'numeric', 'min:-40', 'max:0'],
             'inventory_stale_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'password_reset_channels' => ['nullable', 'string', 'in:both,email,telegram'],
         ]);
 
         if (isset($data['bot_token']) && $data['bot_token'] !== '') {
@@ -89,6 +91,9 @@ class BotSettingController extends Controller
         }
         if (isset($data['list_page_size'])) {
             Setting::set('bot.list_page_size', (int) $data['list_page_size']);
+        }
+        if (isset($data['password_reset_channels'])) {
+            Setting::set('auth.password_reset_channels', $data['password_reset_channels']);
         }
         if (isset($data['rx_warn_threshold_dbm'])) {
             Setting::set('bot.rx_warn_threshold_dbm', (float) $data['rx_warn_threshold_dbm']);

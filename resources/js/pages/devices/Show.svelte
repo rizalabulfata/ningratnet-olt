@@ -96,14 +96,23 @@
     let deleting = $state(false);
     let refreshing = $state(false);
     let resettingBreaker = $state(false);
+    let pollAttempts = $state(0);
+    const MAX_POLL_ATTEMPTS = 10;
 
     $effect(() => {
-        if (!liveInfo?.refreshing) {
+        if (liveInfo && !liveInfo.refreshing) {
+            pollAttempts = 0;
+
+            return;
+        }
+
+        if (!liveInfo?.refreshing || pollAttempts >= MAX_POLL_ATTEMPTS) {
             return;
         }
 
         const timer = setTimeout(() => {
-            router.reload({ only: ['liveInfo'] });
+            pollAttempts += 1;
+            router.reload({ only: ['liveInfo'], data: {} });
         }, 3000);
 
         return () => clearTimeout(timer);
@@ -127,6 +136,7 @@
 
     function refreshLiveInfo() {
         refreshing = true;
+        pollAttempts = 0;
         router.reload({
             only: ['liveInfo'],
             data: { fresh: 1 },
@@ -226,7 +236,14 @@
                     </div>
                 {/snippet}
 
-                {#if liveInfo?.refreshing}
+                {#if liveInfo?.refreshing && pollAttempts >= MAX_POLL_ATTEMPTS}
+                    <div
+                        class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400"
+                        role="alert"
+                    >
+                        Live info refresh timed out waiting for worker response. Click Refresh to retry.
+                    </div>
+                {:else if liveInfo?.refreshing}
                     <div class="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
                         Refreshing live info in background…
                     </div>

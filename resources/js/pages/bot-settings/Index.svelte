@@ -48,6 +48,7 @@
         list_page_size: number;
         rx_warn_threshold_dbm: number;
         inventory_stale_minutes: number;
+        password_reset_channels?: string;
     };
 
     let { settings }: { settings: Settings } = $props();
@@ -69,6 +70,7 @@
             list_page_size: settings.list_page_size ?? 25,
             rx_warn_threshold_dbm: settings.rx_warn_threshold_dbm ?? -27,
             inventory_stale_minutes: settings.inventory_stale_minutes ?? 30,
+            password_reset_channels: settings.password_reset_channels ?? 'both',
         })),
     );
 
@@ -164,6 +166,23 @@
                     oninput={(e) => (form.webhook_secret = (e.currentTarget as HTMLInputElement).value)}
                     autocomplete="off"
                 />
+            </FormField>
+
+            <FormField
+                label="Password Reset Delivery Channel"
+                forId="password_reset_channels"
+                error={form.errors.password_reset_channels}
+                hint="Allow panel password reset links via Email, linked Telegram account, or both."
+            >
+                <select
+                    id="password_reset_channels"
+                    bind:value={form.password_reset_channels}
+                    class="flex h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
+                >
+                    <option value="both">Both (Email + Telegram)</option>
+                    <option value="telegram">Telegram Only</option>
+                    <option value="email">Email Only</option>
+                </select>
             </FormField>
 
             <div class="flex items-center gap-3">

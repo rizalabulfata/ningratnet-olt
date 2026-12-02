@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\UserRole;
 use App\Models\Role;
+use App\Models\TelegramUser;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class UserManagementController extends Controller
                 'role' => $u->role->value,
                 'role_id' => $u->role_id,
                 'role_name' => $u->roleModel?->name ?? $u->role->label(),
+                'telegram_id' => $u->telegram_id,
                 'created_at' => $u->created_at?->toIso8601String(),
             ]);
 
@@ -34,9 +36,14 @@ class UserManagementController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'slug']);
 
+        $telegramUsers = TelegramUser::query()
+            ->orderBy('name')
+            ->get(['id', 'telegram_id', 'name', 'username']);
+
         return Inertia::render('users/Index', [
             'users' => $users,
             'roles' => $roles,
+            'telegramUsers' => $telegramUsers,
         ]);
     }
 
@@ -47,6 +54,7 @@ class UserManagementController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'min:8'],
             'role_id' => ['required', 'integer', 'exists:roles,id'],
+            'telegram_id' => ['nullable', 'integer'],
         ]);
 
         /** @var Role $role */
@@ -58,6 +66,7 @@ class UserManagementController extends Controller
             'password' => Hash::make($validated['password']),
             'role_id' => $role->id,
             'role' => $role->slug === 'admin' ? UserRole::SuperAdmin : UserRole::Operator,
+            'telegram_id' => $validated['telegram_id'] ?? null,
             'email_verified_at' => now(),
         ]);
 
@@ -71,6 +80,7 @@ class UserManagementController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', 'string', 'min:8'],
             'role_id' => ['required', 'integer', 'exists:roles,id'],
+            'telegram_id' => ['nullable', 'integer'],
         ]);
 
         /** @var Role $role */
@@ -81,6 +91,7 @@ class UserManagementController extends Controller
             'email' => $validated['email'],
             'role_id' => $role->id,
             'role' => $role->slug === 'admin' ? UserRole::SuperAdmin : UserRole::Operator,
+            'telegram_id' => $validated['telegram_id'] ?? null,
         ];
 
         if (is_string($validated['password'] ?? null) && $validated['password'] !== '') {

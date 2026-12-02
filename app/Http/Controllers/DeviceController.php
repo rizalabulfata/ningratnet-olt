@@ -18,6 +18,8 @@ use App\Models\DeviceGroup;
 use App\Models\TelegramUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -189,25 +191,59 @@ class DeviceController extends Controller
                 'status' => $u->status->value,
             ]),
             'liveInfo' => Inertia::defer(static function () use ($actionService, $device, $forceFresh): array {
-                if (! $forceFresh) {
-                    $cached = $actionService->peekCached($device, ActionKey::DeviceInfo, []);
+                $snapshotKey = RefreshDeviceLiveInfoJob::snapshotKey($device->id);
+                $pendingKey = RefreshDeviceLiveInfoJob::pendingKey($device->id);
 
-                    if ($cached !== null) {
-                        $serialized = $cached->toArray();
+                if ($forceFresh) {
+                    Cache::forget($snapshotKey);
+                    Cache::forget($pendingKey);
+                    Cache::put($pendingKey, true, 65);
+                    RefreshDeviceLiveInfoJob::dispatch($device->id);
 
-                        return [
-                            'success' => $cached->success,
-                            'data' => is_array($serialized['data']) ? $serialized['data'] : [],
-                            'partial' => $cached->partial,
-                            'cached' => true,
-                            'age_seconds' => $cached->ageSeconds,
-                            'refreshing' => false,
-                            'error' => $cached->error,
-                        ];
-                    }
+                    return [
+                        'success' => false,
+                        'data' => [],
+                        'partial' => false,
+                        'cached' => false,
+                        'age_seconds' => 0,
+                        'refreshing' => true,
+                        'error' => null,
+                    ];
                 }
 
-                RefreshDeviceLiveInfoJob::dispatch($device->id);
+                $snapshot = Cache::get($snapshotKey);
+
+                if (is_array($snapshot) && isset($snapshot['stored_at'])) {
+                    return [
+                        'success' => (bool) ($snapshot['success'] ?? false),
+                        'data' => is_array($snapshot['data'] ?? null) ? $snapshot['data'] : [],
+                        'partial' => (bool) ($snapshot['partial'] ?? false),
+                        'cached' => true,
+                        'age_seconds' => max(0, Date::now()->getTimestamp() - (int) $snapshot['stored_at']),
+                        'refreshing' => false,
+                        'error' => isset($snapshot['error']) && is_string($snapshot['error']) ? $snapshot['error'] : null,
+                    ];
+                }
+
+                $cached = $actionService->peekCached($device, ActionKey::DeviceInfo, []);
+
+                if ($cached !== null) {
+                    $serialized = $cached->toArray();
+
+                    return [
+                        'success' => $cached->success,
+                        'data' => is_array($serialized['data']) ? $serialized['data'] : [],
+                        'partial' => $cached->partial,
+                        'cached' => true,
+                        'age_seconds' => $cached->ageSeconds,
+                        'refreshing' => false,
+                        'error' => $cached->error,
+                    ];
+                }
+
+                if (Cache::add($pendingKey, true, 65)) {
+                    RefreshDeviceLiveInfoJob::dispatch($device->id);
+                }
 
                 return [
                     'success' => false,

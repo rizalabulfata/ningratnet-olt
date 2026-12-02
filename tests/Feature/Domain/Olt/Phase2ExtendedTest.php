@@ -108,6 +108,42 @@ test('I1: DeviceController::show dispatches RefreshDeviceLiveInfoJob on cache mi
         );
 
     Queue::assertPushedOn('telnet-interactive', RefreshDeviceLiveInfoJob::class, fn (RefreshDeviceLiveInfoJob $job): bool => $job->deviceId === $device->id);
+
+    // Second poll while pendingKey is active must NOT dispatch a duplicate job
+    $this->actingAs($admin)
+        ->get(route('devices.show', $device))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('liveInfo.refreshing', true)
+            )
+        );
+
+    Queue::assertPushed(RefreshDeviceLiveInfoJob::class, 1);
+
+    // Simulate background job completing with live data
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('run')
+        ->once()
+        ->with(Mockery::on(fn (Device $d): bool => $d->id === $device->id), ActionKey::DeviceInfo, [], null, true)
+        ->andReturn(new ActionResult(
+            action: ActionKey::DeviceInfo,
+            success: true,
+            data: ['hostname' => 'OLT-LIVE-01', 'version' => 'V1.03'],
+        ));
+
+    (new RefreshDeviceLiveInfoJob($device->id))->handle($actionService);
+
+    $this->actingAs($admin)
+        ->get(route('devices.show', $device))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where('liveInfo.refreshing', false)
+                ->where('liveInfo.success', true)
+                ->where('liveInfo.data.hostname', 'OLT-LIVE-01')
+            )
+        );
 });
 
 test('G5: RunQuickListOnuJob serves inventory pages without Telnet unless forceFresh is true', function () {

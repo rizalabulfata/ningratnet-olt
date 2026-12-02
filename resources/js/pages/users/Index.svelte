@@ -33,6 +33,7 @@
         role: string;
         role_id: number | null;
         role_name: string;
+        telegram_id: number | null;
         created_at: string | null;
     };
 
@@ -42,12 +43,21 @@
         slug: string;
     };
 
+    type TelegramUserOption = {
+        id: number;
+        telegram_id: number;
+        name: string;
+        username: string | null;
+    };
+
     let {
         users,
         roles,
+        telegramUsers = [],
     }: {
         users: UserRow[];
         roles: RoleOption[];
+        telegramUsers?: TelegramUserOption[];
     } = $props();
 
     const currentUserId = $derived(page.props.auth?.user?.id);
@@ -58,6 +68,7 @@
     let email = $state('');
     let password = $state('');
     let roleId = $state<number>(roles[0]?.id ?? 0);
+    let telegramId = $state<number | ''>('');
     let saving = $state(false);
 
     let deleteTarget = $state<UserRow | null>(null);
@@ -69,6 +80,7 @@
         email = '';
         password = '';
         roleId = roles[0]?.id ?? 0;
+        telegramId = '';
         formOpen = true;
     }
 
@@ -78,6 +90,7 @@
         email = user.email;
         password = '';
         roleId = user.role_id ?? roles[0]?.id ?? 0;
+        telegramId = user.telegram_id ?? '';
         formOpen = true;
     }
 
@@ -90,6 +103,7 @@
             email,
             password: password || undefined,
             role_id: roleId,
+            telegram_id: telegramId === '' ? null : Number(telegramId),
         };
 
         if (editingUser) {
@@ -192,6 +206,25 @@
                     >
                         {#each roles as role (role.id)}
                             <option value={role.id}>{role.name}</option>
+                        {/each}
+                    </select>
+                </div>
+                <div class="space-y-1.5 sm:col-span-2">
+                    <Label for="user-telegram">
+                        Linked Telegram Account (for password reset)
+                    </Label>
+                    <select
+                        id="user-telegram"
+                        bind:value={telegramId}
+                        class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
+                    >
+                        <option value="">None (Email only)</option>
+                        {#each telegramUsers as tg (tg.id)}
+                            <option value={tg.telegram_id}>
+                                {tg.name}{tg.username
+                                    ? ` (@${tg.username})`
+                                    : ''} — {tg.telegram_id}
+                            </option>
                         {/each}
                     </select>
                 </div>
