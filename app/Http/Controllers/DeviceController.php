@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class DeviceController extends Controller
 {
@@ -190,58 +191,92 @@ class DeviceController extends Controller
                 'role' => $u->role->value,
                 'status' => $u->status->value,
             ]),
-            'liveInfo' => Inertia::defer(static function () use ($actionService, $device, $forceFresh): array {
+            'liveInfo' => Inertia::defer(static function () use ($actionService, $device, $forceFresh, $request): array {
                 $snapshotKey = RefreshDeviceLiveInfoJob::snapshotKey($device->id);
                 $pendingKey = RefreshDeviceLiveInfoJob::pendingKey($device->id);
 
                 if ($forceFresh) {
                     Cache::forget($snapshotKey);
                     Cache::forget($pendingKey);
-                    Cache::put($pendingKey, true, 65);
-                    RefreshDeviceLiveInfoJob::dispatch($device->id);
-
-                    return [
-                        'success' => false,
-                        'data' => [],
-                        'partial' => false,
-                        'cached' => false,
-                        'age_seconds' => 0,
-                        'refreshing' => true,
-                        'error' => null,
-                    ];
                 }
 
-                $snapshot = Cache::get($snapshotKey);
+                if (! $forceFresh) {
+                    $snapshot = Cache::get($snapshotKey);
 
-                if (is_array($snapshot) && isset($snapshot['stored_at'])) {
-                    return [
-                        'success' => (bool) ($snapshot['success'] ?? false),
-                        'data' => is_array($snapshot['data'] ?? null) ? $snapshot['data'] : [],
-                        'partial' => (bool) ($snapshot['partial'] ?? false),
-                        'cached' => true,
-                        'age_seconds' => max(0, Date::now()->getTimestamp() - (int) $snapshot['stored_at']),
-                        'refreshing' => false,
-                        'error' => isset($snapshot['error']) && is_string($snapshot['error']) ? $snapshot['error'] : null,
-                    ];
+                    if (is_array($snapshot) && isset($snapshot['stored_at'])) {
+                        return [
+                            'success' => (bool) ($snapshot['success'] ?? false),
+                            'data' => is_array($snapshot['data'] ?? null) ? $snapshot['data'] : [],
+                            'partial' => (bool) ($snapshot['partial'] ?? false),
+                            'cached' => true,
+                            'age_seconds' => max(0, Date::now()->getTimestamp() - (int) $snapshot['stored_at']),
+                            'refreshing' => false,
+                            'error' => isset($snapshot['error']) && is_string($snapshot['error']) ? $snapshot['error'] : null,
+                        ];
+                    }
+
+                    $cached = $actionService->peekCached($device, ActionKey::DeviceInfo, []);
+
+                    if ($cached !== null) {
+                        $serialized = $cached->toArray();
+
+                        return [
+                            'success' => $cached->success,
+                            'data' => is_array($serialized['data']) ? $serialized['data'] : [],
+                            'partial' => $cached->partial,
+                            'cached' => true,
+                            'age_seconds' => $cached->ageSeconds,
+                            'refreshing' => false,
+                            'error' => $cached->error,
+                        ];
+                    }
                 }
 
-                $cached = $actionService->peekCached($device, ActionKey::DeviceInfo, []);
+                if ($device->usesWebTransport()) {
+                    try {
+                        $result = $actionService->run($device, ActionKey::DeviceInfo, [], $request->user(), $forceFresh);
+                        $serialized = $result->toArray();
+                        $data = is_array($serialized['data']) ? $serialized['data'] : [];
 
-                if ($cached !== null) {
-                    $serialized = $cached->toArray();
+                        Cache::put($snapshotKey, [
+                            'success' => $result->success,
+                            'data' => $data,
+                            'partial' => $result->partial,
+                            'error' => $result->error,
+                            'stored_at' => Date::now()->getTimestamp(),
+                        ], 300);
 
-                    return [
-                        'success' => $cached->success,
-                        'data' => is_array($serialized['data']) ? $serialized['data'] : [],
-                        'partial' => $cached->partial,
-                        'cached' => true,
-                        'age_seconds' => $cached->ageSeconds,
-                        'refreshing' => false,
-                        'error' => $cached->error,
-                    ];
+                        return [
+                            'success' => $result->success,
+                            'data' => $data,
+                            'partial' => $result->partial,
+                            'cached' => false,
+                            'age_seconds' => 0,
+                            'refreshing' => false,
+                            'error' => $result->error,
+                        ];
+                    } catch (Throwable $e) {
+                        Cache::put($snapshotKey, [
+                            'success' => false,
+                            'data' => [],
+                            'partial' => false,
+                            'error' => $e->getMessage(),
+                            'stored_at' => Date::now()->getTimestamp(),
+                        ], 60);
+
+                        return [
+                            'success' => false,
+                            'data' => [],
+                            'partial' => false,
+                            'cached' => false,
+                            'age_seconds' => 0,
+                            'refreshing' => false,
+                            'error' => $e->getMessage(),
+                        ];
+                    }
                 }
 
-                if (Cache::add($pendingKey, true, 65)) {
+                if (Cache::add($pendingKey, true, 60)) {
                     RefreshDeviceLiveInfoJob::dispatch($device->id);
                 }
 

@@ -112,7 +112,16 @@
 
         const timer = setTimeout(() => {
             pollAttempts += 1;
-            router.reload({ only: ['liveInfo'], data: {} });
+            router.get(
+                toUrl(devicesShow(device.id)),
+                {},
+                {
+                    only: ['liveInfo'],
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                },
+            );
         }, 3000);
 
         return () => clearTimeout(timer);
@@ -137,13 +146,19 @@
     function refreshLiveInfo() {
         refreshing = true;
         pollAttempts = 0;
-        router.reload({
-            only: ['liveInfo'],
-            data: { fresh: 1 },
-            onFinish: () => {
-                refreshing = false;
+        router.get(
+            toUrl(devicesShow(device.id)),
+            { fresh: 1 },
+            {
+                only: ['liveInfo'],
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+                onFinish: () => {
+                    refreshing = false;
+                },
             },
-        });
+        );
     }
 
     function deleteDevice() {

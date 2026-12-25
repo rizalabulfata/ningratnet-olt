@@ -14,7 +14,19 @@ use RuntimeException;
 
 class HisfocusWebDriver implements OltDriver
 {
-    private const int ROW_STRIDE = 18;
+    private const int ROW_STRIDE_2P1G = 18;
+
+    private const int ROW_STRIDE_4P1GM = 22;
+
+    /** @var array<int, string> */
+    private const array OFF_REASONS_4P1GM = [
+        0 => 'Other',
+        1 => 'TIMEOUT',
+        2 => 'ONU-init',
+        3 => 'OLT-init',
+        4 => 'RejectByBlackList',
+        5 => 'RejectByWhiteList',
+    ];
 
     public function supports(Device $device, ActionKey $action): bool
     {
@@ -127,9 +139,33 @@ class HisfocusWebDriver implements OltDriver
         }
 
         $tokens = $this->parseJsArrayTokens($matches[1]);
+        $rawHostname = $this->nonEmpty($tokens[0] ?? null);
+        $hostname = ($rawHostname !== null && strtolower($rawHostname) !== 'unknown')
+            ? $rawHostname
+            : $device->name;
+
+        $mapped = [];
+
+        if (preg_match('/var\s+rowName\s*=\s*new\s+Array\s*\((.*?)\)\s*;/s', $html, $rowMatches) === 1) {
+            $labels = $this->parseJsArrayTokens($rowMatches[1]);
+
+            foreach ($labels as $index => $label) {
+                $key = strtolower(trim($label));
+                $mapped[$key] = $this->nonEmpty($tokens[3 + $index] ?? null);
+            }
+
+            return new DeviceInfo(
+                hostname: $hostname,
+                vendor: $device->vendor ?? 'Hisfocus',
+                model: $mapped['device model'] ?? $device->model,
+                version: $mapped['software version'] ?? null,
+                uptime: $mapped['run time'] ?? null,
+                serialNumber: $mapped['serial number'] ?? $mapped['sn'] ?? null,
+            );
+        }
 
         return new DeviceInfo(
-            hostname: $device->name,
+            hostname: $hostname,
             vendor: $device->vendor ?? 'Hisfocus',
             model: $this->nonEmpty($tokens[3] ?? null) ?? $device->model,
             version: $this->nonEmpty($tokens[4] ?? null),
@@ -198,10 +234,11 @@ class HisfocusWebDriver implements OltDriver
         }
 
         $tokens = $this->parseJsArrayTokens($matches[1]);
+        $stride = $this->detectRowStride($html, $tokens);
         $count = count($tokens);
         $rows = [];
 
-        for ($i = 0; $i + self::ROW_STRIDE - 1 < $count; $i += self::ROW_STRIDE) {
+        for ($i = 0; $i + $stride - 1 < $count; $i += $stride) {
             $id = trim((string) ($tokens[$i] ?? ''));
 
             if ($id === '') {
@@ -211,6 +248,46 @@ class HisfocusWebDriver implements OltDriver
             $ponPort = str_contains($id, ':') ? explode(':', $id, 2)[0] : $id;
             $status = trim((string) ($tokens[$i + 3] ?? ''));
             $isUp = strtolower($status) === 'up';
+
+            if ($stride === self::ROW_STRIDE_4P1GM) {
+                $rawName = $this->nonEmpty($tokens[$i + 1] ?? null);
+                $name = ($rawName !== null && strtoupper($rawName) !== 'NA') ? $rawName : null;
+                $rtt = $this->parseNullableFloat($tokens[$i + 10] ?? null);
+                $distance = null;
+
+                if ($rtt !== null && $rtt > 0) {
+                    $calc = $rtt * 1.6393 - 157.0;
+                    $distance = (int) round($calc > 157.0 ? $calc - 157.0 : 1.0);
+                }
+
+                $dyingGaspFlag = (int) ($tokens[$i + 21] ?? 0);
+                $offReasonCode = (int) ($tokens[$i + 18] ?? 0);
+                $reason = null;
+
+                if (! $isUp) {
+                    $reason = $dyingGaspFlag === 1
+                        ? 'Dying_gasp'
+                        : (self::OFF_REASONS_4P1GM[$offReasonCode] ?? (string) $offReasonCode);
+                }
+
+                $rows[] = [
+                    'id' => $id,
+                    'pon_port' => $ponPort,
+                    'name' => $name,
+                    'mac' => $this->nonEmpty($tokens[$i + 2] ?? null),
+                    'status' => $status !== '' ? $status : 'unknown',
+                    'temperature' => $this->parseNullableFloat($tokens[$i + 11] ?? null),
+                    'voltage' => $this->parseNullableFloat($tokens[$i + 12] ?? null),
+                    'bias_current' => $this->parseNullableFloat($tokens[$i + 13] ?? null),
+                    'tx_power' => $this->parseNullableFloat($tokens[$i + 14] ?? null),
+                    'rx_power' => $this->parseNullableFloat($tokens[$i + 15] ?? null),
+                    'reason' => $reason,
+                    'distance' => $distance,
+                ];
+
+                continue;
+            }
+
             $dyingGaspFlag = (int) ($tokens[$i + 14] ?? 0);
 
             $rows[] = [
@@ -230,6 +307,28 @@ class HisfocusWebDriver implements OltDriver
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  list<string>  $tokens
+     */
+    private function detectRowStride(string $html, array $tokens): int
+    {
+        if (preg_match('/onutable\.length\s*\)?\s*\/\s*(18|22)\b/', $html, $matches) === 1) {
+            return (int) $matches[1];
+        }
+
+        if (isset($tokens[22]) && preg_match('/^\d+\/\d+(?:\/\d+)?:\d+$/', $tokens[22]) === 1) {
+            return self::ROW_STRIDE_4P1GM;
+        }
+
+        $count = count($tokens);
+
+        if ($count >= self::ROW_STRIDE_4P1GM && $count % self::ROW_STRIDE_4P1GM === 0 && $count % self::ROW_STRIDE_2P1G !== 0) {
+            return self::ROW_STRIDE_4P1GM;
+        }
+
+        return self::ROW_STRIDE_2P1G;
     }
 
     /**
