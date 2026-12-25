@@ -35,7 +35,7 @@ services:
     command:
       - |
         socat TCP-LISTEN:32072,fork,reuseaddr TCP:10.20.30.2:23 &
-        socat TCP-LISTEN:32073,fork,reuseaddr TCP:10.20.30.3:23 &
+        socat TCP-LISTEN:32073,fork,reuseaddr TCP:10.20.30.3:80 &
         socat TCP-LISTEN:32074,fork,reuseaddr TCP:10.20.30.4:80 &
         socat TCP-LISTEN:32075,fork,reuseaddr TCP:10.20.30.5:80 &
         socat TCP-LISTEN:32076,fork,reuseaddr TCP:10.20.30.6:23 &
