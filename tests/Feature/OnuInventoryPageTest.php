@@ -2,9 +2,11 @@
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\ActionNotSupportedException;
 use App\Domain\Olt\DTO\ActionResult;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\DTO\OpticalInfo;
+use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Enums\UserRole;
 use App\Jobs\SyncOnuInventoryJob;
 use App\Models\Device;
@@ -300,4 +302,97 @@ test('single onu check infers Online when valid optical readings return without 
     $fresh = $inventory->fresh();
     expect($fresh->status)->toBe('Online')
         ->and($fresh->reason)->toBeNull();
+});
+
+test('single onu restart enforces devices.update permission and executes OnuReboot', function () {
+    $viewer = User::factory()->create(['role' => UserRole::Viewer]);
+    $operator = User::factory()->create(['role' => UserRole::Operator]);
+    $olt = Device::factory()->create(['name' => 'OLT-Kantor']);
+
+    $inventory = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/2/1:52',
+        'pon_port' => '0/2/1',
+        'name' => 'tk_arrasyidin',
+        'status' => 'Normal',
+    ]);
+
+    $this->actingAs($viewer)
+        ->postJson("/onu-inventory/{$inventory->id}/restart")
+        ->assertForbidden();
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('run')
+        ->once()
+        ->withArgs(fn (Device $device, ActionKey $action, array $params, mixed $actor, bool $forceFresh): bool => $device->is($olt)
+            && $action === ActionKey::OnuReboot
+            && $params['onu_id'] === '0/2/1:52'
+            && $params['port'] === '0/2/1'
+            && $params['onu_index'] === '52'
+            && $actor?->is($operator)
+            && $forceFresh === true)
+        ->andReturn(new ActionResult(
+            action: ActionKey::OnuReboot,
+            success: true,
+        ));
+    $this->app->instance(ActionService::class, $actionService);
+
+    $this->actingAs($operator)
+        ->postJson("/onu-inventory/{$inventory->id}/restart")
+        ->assertOk()
+        ->assertJsonPath('ok', true)
+        ->assertJsonPath('message', 'Restart command sent to tk_arrasyidin (0/2/1:52).');
+});
+
+test('single onu restart returns structured errors when unsupported, failed, or timed out', function () {
+    $operator = User::factory()->create(['role' => UserRole::Operator]);
+    $olt = Device::factory()->create(['name' => 'OLT-Cangkreng']);
+
+    $inventory = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/3:37',
+        'pon_port' => '0/3',
+        'name' => 'smath_cngkreng',
+        'status' => 'Up',
+    ]);
+
+    $unsupportedService = Mockery::mock(ActionService::class);
+    $unsupportedService->shouldReceive('run')
+        ->once()
+        ->andThrow(new ActionNotSupportedException('Not supported'));
+    $this->app->instance(ActionService::class, $unsupportedService);
+
+    $this->actingAs($operator)
+        ->postJson("/onu-inventory/{$inventory->id}/restart")
+        ->assertUnprocessable()
+        ->assertJsonPath('ok', false)
+        ->assertJsonPath('error', 'Restart ONU is not supported on OLT-Cangkreng.');
+
+    $failedWriteService = Mockery::mock(ActionService::class);
+    $failedWriteService->shouldReceive('run')
+        ->once()
+        ->andReturn(new ActionResult(
+            action: ActionKey::OnuReboot,
+            success: false,
+            error: 'Device reported write command failure.',
+        ));
+    $this->app->instance(ActionService::class, $failedWriteService);
+
+    $this->actingAs($operator)
+        ->postJson("/onu-inventory/{$inventory->id}/restart")
+        ->assertUnprocessable()
+        ->assertJsonPath('ok', false)
+        ->assertJsonPath('error', 'Device reported write command failure.');
+
+    $timeoutService = Mockery::mock(ActionService::class);
+    $timeoutService->shouldReceive('run')
+        ->once()
+        ->andThrow(new TelnetTimeoutException('Timed out'));
+    $this->app->instance(ActionService::class, $timeoutService);
+
+    $this->actingAs($operator)
+        ->postJson("/onu-inventory/{$inventory->id}/restart")
+        ->assertStatus(504)
+        ->assertJsonPath('ok', false)
+        ->assertJsonPath('error', 'Timed out waiting for OLT response.');
 });

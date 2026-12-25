@@ -1,5 +1,8 @@
 <?php
 
+use App\Domain\Olt\ActionKey;
+use App\Domain\Olt\ActionService;
+use App\Domain\Olt\DTO\ActionResult;
 use App\Domain\Olt\DTO\OpticalInfo;
 use App\Jobs\RunQuickCekOnuJob;
 use App\Jobs\RunQuickListOnuJob;
@@ -8,7 +11,9 @@ use App\Models\Device;
 use App\Models\OnuInventory;
 use App\Models\Setting;
 use App\Models\TelegramUser;
+use App\Services\Telegram\DeviceRateLimiter;
 use App\Services\Telegram\OnuNameResolver;
+use App\Services\Telegram\TelegramAccessGuard;
 use App\Telegram\Formatters\OnuDetailFormatter;
 use App\Telegram\Formatters\OnuListFormatter;
 use App\Telegram\Formatters\OnuRestartFormatter;
@@ -230,4 +235,47 @@ test('/list onu dispatches RunQuickListOnuJob and paginates', function () {
     Queue::assertPushedOn('telnet-interactive', RunQuickListOnuJob::class, function (RunQuickListOnuJob $job) use ($olt): bool {
         return $job->deviceId === $olt->id && $job->port === '0/2' && $job->page === 1;
     });
+});
+
+test('RunQuickRestartOnuJob treats ActionResult failure as restart failure and does not set cooldown', function () {
+    $olt = Device::factory()->create(['name' => 'OLT-1']);
+    $tech = TelegramUser::factory()->technician()->active()->create(['telegram_id' => 910006]);
+    $tech->devices()->attach([$olt->id]);
+
+    $inv = OnuInventory::create([
+        'device_id' => $olt->id,
+        'onu_id' => '0/2:3',
+        'pon_port' => '0/2',
+        'name' => 'MatrialGubug',
+        'status' => 'Online',
+        'synced_at' => Date::now(),
+    ]);
+
+    $actionService = Mockery::mock(ActionService::class);
+    $actionService->shouldReceive('run')
+        ->once()
+        ->andReturn(new ActionResult(
+            action: ActionKey::OnuReboot,
+            success: false,
+            error: 'Device reported write command failure.',
+        ));
+
+    $bot = Nutgram::fake();
+
+    $job = new RunQuickRestartOnuJob(
+        chatId: $tech->telegram_id,
+        messageId: 77,
+        telegramUserId: $tech->id,
+        inventoryId: $inv->id,
+    );
+
+    $job->handle(
+        actionService: $actionService,
+        guard: app(TelegramAccessGuard::class),
+        deviceLimiter: app(DeviceRateLimiter::class),
+        formatter: app(OnuRestartFormatter::class),
+        bot: $bot,
+    );
+
+    expect(Cache::has("tg:restart_cd:{$inv->id}"))->toBeFalse();
 });

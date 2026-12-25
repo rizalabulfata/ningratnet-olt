@@ -4,10 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\ActionNotSupportedException;
 use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\DTO\Onu;
 use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Domain\Olt\DTO\OpticalInfo;
+use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
 use App\Enums\DeviceType;
 use App\Jobs\SyncOnuInventoryJob;
 use App\Models\Device;
@@ -402,6 +407,84 @@ class OnuInventoryController extends Controller
                 'distance' => $onuInventory->distance,
                 'synced_at' => $onuInventory->synced_at?->toIso8601String(),
             ],
+        ]);
+    }
+
+    public function restart(Request $request, OnuInventory $onuInventory, ActionService $actionService): JsonResponse
+    {
+        $onuInventory->loadMissing('device');
+        $device = $onuInventory->device;
+
+        if ($device === null) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'OLT device not found for this ONU.',
+            ], 404);
+        }
+
+        @set_time_limit(60);
+
+        $params = OnuIdentifier::parse($onuInventory->onu_id, $onuInventory->pon_port)->toParams();
+        $start = hrtime(true);
+
+        try {
+            $result = $actionService->run(
+                device: $device,
+                action: ActionKey::OnuReboot,
+                params: $params,
+                actor: $request->user(),
+                forceFresh: true,
+            );
+        } catch (ActionNotSupportedException) {
+            return response()->json([
+                'ok' => false,
+                'duration_ms' => (int) round((hrtime(true) - $start) / 1_000_000),
+                'error' => "Restart ONU is not supported on {$device->name}.",
+            ], 422);
+        } catch (TelnetSlotTimeoutException) {
+            return response()->json([
+                'ok' => false,
+                'duration_ms' => (int) round((hrtime(true) - $start) / 1_000_000),
+                'error' => 'OLT is busy executing another request. Please try again.',
+            ], 503);
+        } catch (TelnetTimeoutException) {
+            return response()->json([
+                'ok' => false,
+                'duration_ms' => (int) round((hrtime(true) - $start) / 1_000_000),
+                'error' => 'Timed out waiting for OLT response.',
+            ], 504);
+        } catch (TelnetConnectionException|CircuitBreakerOpenException $e) {
+            return response()->json([
+                'ok' => false,
+                'duration_ms' => (int) round((hrtime(true) - $start) / 1_000_000),
+                'error' => $e->getMessage() !== '' ? $e->getMessage() : 'OLT is unreachable.',
+            ], 503);
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'duration_ms' => (int) round((hrtime(true) - $start) / 1_000_000),
+                'error' => $e->getMessage() !== '' ? $e->getMessage() : 'Failed to restart ONU.',
+            ], 500);
+        }
+
+        $durationMs = (int) round((hrtime(true) - $start) / 1_000_000);
+
+        if (! $result->success) {
+            return response()->json([
+                'ok' => false,
+                'duration_ms' => $durationMs,
+                'error' => $result->error ?: 'Device reported restart command failure.',
+            ], 422);
+        }
+
+        $label = ($onuInventory->name !== null && trim($onuInventory->name) !== '')
+            ? "{$onuInventory->name} ({$onuInventory->onu_id})"
+            : $onuInventory->onu_id;
+
+        return response()->json([
+            'ok' => true,
+            'duration_ms' => $durationMs,
+            'message' => "Restart command sent to {$label}.",
         ]);
     }
 

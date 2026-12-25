@@ -3,6 +3,7 @@
 use App\Domain\Olt\ActionKey;
 use App\Domain\Olt\Actions\TestDeviceConnection;
 use App\Domain\Olt\ActionService;
+use App\Domain\Olt\Drivers\ActionNotSupportedException;
 use App\Domain\Olt\Drivers\DriverResolver;
 use App\Domain\Olt\Drivers\HisfocusWebDriver;
 use App\Domain\Olt\Drivers\ProfileDriver;
@@ -382,4 +383,20 @@ test('DeviceController show handles liveInfo snapshot, telnet deduplication, and
                 ->where('liveInfo.data.version', 'V2.2.74')));
 
     Queue::assertPushed(RefreshDeviceLiveInfoJob::class, 1);
+});
+
+test('HisfocusWebDriver throws ActionNotSupportedException for unsupported actions', function () {
+    $device = Device::factory()->create([
+        'host' => '10.20.30.4',
+        'transport' => DeviceTransport::Web,
+        'web_port' => 80,
+        'web_username' => 'admin',
+        'web_password' => 'secret123',
+    ]);
+
+    $driver = app(HisfocusWebDriver::class);
+
+    expect($driver->supports($device, ActionKey::OnuReboot))->toBeFalse();
+    expect(fn () => $driver->execute($device, ActionKey::OnuReboot, ['onu_id' => '0/1/2:1']))
+        ->toThrow(ActionNotSupportedException::class);
 });
