@@ -242,7 +242,7 @@ test('super admin can view, update, and test Telegram alert settings', function 
         ->assertRedirect();
 
     expect(Setting::get(TelegramErrorNotifier::SETTING_ENABLED))->toBeTrue()
-        ->and(Setting::get(TelegramErrorNotifier::SETTING_CHAT_ID))->toBe('-1009876543210')
+        ->and((string) Setting::get(TelegramErrorNotifier::SETTING_CHAT_ID))->toBe('-1009876543210')
         ->and(Setting::get(TelegramErrorNotifier::SETTING_NOTIFY_EXCEPTIONS))->toBeTrue()
         ->and(Setting::get(TelegramErrorNotifier::SETTING_NOTIFY_FAILED_ACTIONS))->toBeFalse()
         ->and(Setting::get(TelegramErrorNotifier::SETTING_COOLDOWN_SECONDS))->toBe(120);
