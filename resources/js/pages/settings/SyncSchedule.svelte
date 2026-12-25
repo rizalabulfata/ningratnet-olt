@@ -13,7 +13,10 @@
 
 <script lang="ts">
     import { Form, page } from '@inertiajs/svelte';
-    import { AlertTriangle, Clock, Info, ShieldAlert } from '@lucide/svelte';
+    import Clock from '@lucide/svelte/icons/clock';
+    import Info from '@lucide/svelte/icons/info';
+    import ShieldExclamationPoint from '@lucide/svelte/icons/shield-exclamation-point';
+    import TriangleExclamationPoint from '@lucide/svelte/icons/triangle-exclamation-point';
     import SyncScheduleController from '@/actions/App/Http/Controllers/Settings/SyncScheduleController';
     import AppHead from '@/components/AppHead.svelte';
     import Heading from '@/components/Heading.svelte';
@@ -195,7 +198,7 @@
 
     {#if !canUpdate}
         <Alert>
-            <ShieldAlert class="size-4" />
+            <ShieldExclamationPoint class="size-4" />
             <AlertTitle>Read-only access</AlertTitle>
             <AlertDescription>
                 You can inspect the current sync schedule, but you need the
@@ -282,7 +285,7 @@
 
             {#if selectedInterval === '5'}
                 <Alert variant="destructive">
-                    <AlertTriangle class="size-4" />
+                    <TriangleExclamationPoint class="size-4" />
                     <AlertTitle>High OLT & queue load warning</AlertTitle>
                     <AlertDescription>
                         Polling every 5 minutes doubles Telnet/Web session churn
