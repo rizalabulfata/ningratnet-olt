@@ -2,7 +2,7 @@
     import { index as deviceHealthIndex } from '@/routes/device-health';
 
     export const layout = {
-        breadcrumbs: [{ title: 'Device Health', href: deviceHealthIndex() }],
+        breadcrumbs: [{ title: 'nav.device_health', href: deviceHealthIndex() }],
     };
 </script>
 
@@ -14,6 +14,7 @@
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -68,8 +69,8 @@
             {},
             {
                 preserveScroll: true,
-                onSuccess: () => notify.success('Circuit breaker reset.'),
-                onError: () => notify.error('Failed to reset circuit breaker.'),
+                onSuccess: () => notify.success(t('devices.toast.breaker_reset')),
+                onError: () => notify.error(t('devices.toast.breaker_failed')),
                 onFinish: () => {
                     resettingId = null;
                 },
@@ -78,45 +79,45 @@
     }
 
     function formatSyncAge(iso: string | null): string {
-        if (!iso) return 'Never';
+        if (!iso) return t('common.never');
         const diffMin = Math.max(
             0,
             Math.floor((Date.now() - new Date(iso).getTime()) / 60000),
         );
-        if (diffMin < 1) return 'Just now';
-        if (diffMin < 60) return `${diffMin}m ago`;
+        if (diffMin < 1) return t('common.just_now');
+        if (diffMin < 60) return t('common.minutes_ago', { minutes: diffMin });
         const hours = Math.floor(diffMin / 60);
-        return `${hours}h ${diffMin % 60}m ago`;
+        return t('common.hours_minutes_ago', { hours, minutes: diffMin % 60 });
     }
 </script>
 
-<AppHead title="Device Health" />
+<AppHead title={t('health.title')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Device Health"
-        description="Circuit breaker state, 24h Telnet reliability, latency percentiles, and inventory sync freshness."
+        title={t('health.title')}
+        description={t('health.description')}
     />
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-xl border border-border bg-card p-4">
-            <p class="text-xs text-muted-foreground">Total Devices</p>
+            <p class="text-xs text-muted-foreground">{t('health.total_devices')}</p>
             <p class="mt-1 text-2xl font-semibold">{summary.total}</p>
         </div>
         <div class="rounded-xl border border-border bg-card p-4">
-            <p class="text-xs text-muted-foreground">Online</p>
+            <p class="text-xs text-muted-foreground">{t('health.online')}</p>
             <p class="mt-1 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
                 {summary.online}
             </p>
         </div>
         <div class="rounded-xl border border-border bg-card p-4">
-            <p class="text-xs text-muted-foreground">Breaker Open</p>
+            <p class="text-xs text-muted-foreground">{t('health.breaker_open')}</p>
             <p class="mt-1 text-2xl font-semibold text-red-600 dark:text-red-400">
                 {summary.breaker_open}
             </p>
         </div>
         <div class="rounded-xl border border-border bg-card p-4">
-            <p class="text-xs text-muted-foreground">Stale Inventory (&gt;15m)</p>
+            <p class="text-xs text-muted-foreground">{t('health.stale_inventory')}</p>
             <p class="mt-1 text-2xl font-semibold text-amber-600 dark:text-amber-400">
                 {summary.stale_inventory}
             </p>
@@ -127,14 +128,14 @@
         <table class="w-full text-left text-sm">
             <thead class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground">
                 <tr>
-                    <th class="px-4 py-3">Device</th>
-                    <th class="px-4 py-3">Status</th>
-                    <th class="px-4 py-3">Breaker</th>
-                    <th class="px-4 py-3">24h Success</th>
-                    <th class="px-4 py-3">p50 / p95</th>
-                    <th class="px-4 py-3">Inventory Sync</th>
-                    <th class="px-4 py-3">Last Error</th>
-                    <th class="px-4 py-3 text-right">Actions</th>
+                    <th class="px-4 py-3">{t('health.col.device')}</th>
+                    <th class="px-4 py-3">{t('health.col.status')}</th>
+                    <th class="px-4 py-3">{t('health.col.breaker')}</th>
+                    <th class="px-4 py-3">{t('health.col.success_24h')}</th>
+                    <th class="px-4 py-3">{t('health.col.latency')}</th>
+                    <th class="px-4 py-3">{t('health.col.inventory_sync')}</th>
+                    <th class="px-4 py-3">{t('health.col.last_error')}</th>
+                    <th class="px-4 py-3 text-right">{t('health.col.actions')}</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -157,14 +158,14 @@
                         <td class="px-4 py-3">
                             {#if device.breaker_open}
                                 <Badge variant="destructive">
-                                    Open ({device.breaker_failures})
+                                    {t('health.breaker.open', { count: device.breaker_failures })}
                                 </Badge>
                             {:else if device.breaker_failures > 0}
                                 <Badge variant="secondary">
-                                    Warn ({device.breaker_failures})
+                                    {t('health.breaker.warn', { count: device.breaker_failures })}
                                 </Badge>
                             {:else}
-                                <Badge variant="outline">Closed</Badge>
+                                <Badge variant="outline">{t('health.breaker.closed')}</Badge>
                             {/if}
                         </td>
                         <td class="px-4 py-3 font-mono text-xs">
@@ -191,7 +192,7 @@
                             </span>
                             {#if device.inventory_status === 'failed'}
                                 <Badge variant="destructive" class="ml-1.5 text-[10px]">
-                                    Failed
+                                    {t('common.failed')}
                                 </Badge>
                             {/if}
                         </td>
@@ -208,7 +209,7 @@
                                     onclick={() => resetBreaker(device.id)}
                                 >
                                     <RotateCcw class="mr-1.5 size-3.5" />
-                                    Reset Breaker
+                                    {t('health.reset_breaker')}
                                 </Button>
                             {/if}
                         </td>
@@ -216,7 +217,7 @@
                 {:else}
                     <tr>
                         <td colspan="8" class="px-4 py-8 text-center text-muted-foreground">
-                            No devices found.
+                            {t('health.empty')}
                         </td>
                     </tr>
                 {/each}

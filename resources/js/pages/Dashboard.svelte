@@ -4,7 +4,7 @@
     export const layout = {
         breadcrumbs: [
             {
-                title: 'Dashboard',
+                title: 'nav.dashboard',
                 href: dashboard(),
             },
         ],
@@ -20,6 +20,7 @@
     import AppHead from '@/components/AppHead.svelte';
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Button } from '@/components/ui/button';
+    import { t } from '@/lib/i18n.svelte';
     import { toUrl } from '@/lib/utils';
     import { index as auditLogsIndex } from '@/routes/audit-logs';
     import { index as devicesIndex } from '@/routes/devices';
@@ -69,7 +70,7 @@
     });
 </script>
 
-<AppHead title="Dashboard" />
+<AppHead title={t('dashboard.title')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
 
@@ -79,10 +80,10 @@
         <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <p class="text-sm font-medium text-muted-foreground">Online Devices</p>
+                    <p class="text-sm font-medium text-muted-foreground">{t('dashboard.online_devices')}</p>
                     {#if stats}
                         <p class="mt-1 text-3xl font-bold tabular-nums">{stats.online_devices}</p>
-                        <p class="mt-0.5 text-xs text-muted-foreground">of {stats.total_devices} active</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">{t('dashboard.of_active', { total: stats.total_devices })}</p>
                     {:else}
                         <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
                     {/if}
@@ -97,10 +98,10 @@
         <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <p class="text-sm font-medium text-muted-foreground">Pending Bot Users</p>
+                    <p class="text-sm font-medium text-muted-foreground">{t('dashboard.pending_bot_users')}</p>
                     {#if stats}
                         <p class="mt-1 text-3xl font-bold tabular-nums">{stats.pending_bot_users}</p>
-                        <p class="mt-0.5 text-xs text-muted-foreground">awaiting approval</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">{t('dashboard.awaiting_approval')}</p>
                     {:else}
                         <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
                     {/if}
@@ -115,11 +116,11 @@
         <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <p class="text-sm font-medium text-muted-foreground">Commands Today</p>
+                    <p class="text-sm font-medium text-muted-foreground">{t('dashboard.commands_today')}</p>
                     {#if stats}
                         <p class="mt-1 text-3xl font-bold tabular-nums">{stats.commands_today}</p>
                         <p class="mt-0.5 text-xs text-muted-foreground">
-                            {#if successRate !== null}{successRate}% success rate{:else}no commands yet{/if}
+                            {#if successRate !== null}{t('dashboard.success_rate', { rate: successRate })}{:else}{t('dashboard.no_commands_yet')}{/if}
                         </p>
                     {:else}
                         <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
@@ -135,10 +136,10 @@
         <div class="rounded-xl border border-border bg-card p-5 shadow-sm">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <p class="text-sm font-medium text-muted-foreground">Offline ONUs</p>
+                    <p class="text-sm font-medium text-muted-foreground">{t('dashboard.offline_onus')}</p>
                     {#if stats}
                         <p class="mt-1 text-3xl font-bold tabular-nums">{stats.offline_onus}</p>
-                        <p class="mt-0.5 text-xs text-muted-foreground">from last inventory sync</p>
+                        <p class="mt-0.5 text-xs text-muted-foreground">{t('dashboard.from_last_sync')}</p>
                     {:else}
                         <div class="mt-1 h-8 w-16 animate-pulse rounded bg-muted"></div>
                     {/if}
@@ -157,7 +158,7 @@
                 {#snippet children(props)}
                     <Link {...props} href={toUrl(devicesIndex())}>
                         <Router class="mr-2 size-4" />
-                        View Devices
+                        {t('dashboard.view_devices')}
                     </Link>
                 {/snippet}
             </Button>
@@ -167,7 +168,7 @@
                 {#snippet children(props)}
                     <Link {...props} href={toUrl(telegramUsersIndex())}>
                         <Bot class="mr-2 size-4" />
-                        Manage Bot Users
+                        {t('dashboard.manage_bot_users')}
                         {#if stats && stats.pending_bot_users > 0}
                             <span class="ml-1.5 inline-flex size-5 items-center justify-center rounded-full bg-amber-500 text-xs text-white">
                                 {stats.pending_bot_users}
@@ -182,7 +183,7 @@
                 {#snippet children(props)}
                     <Link {...props} href={toUrl(auditLogsIndex())}>
                         <Terminal class="mr-2 size-4" />
-                        Audit Logs
+                        {t('nav.audit_logs')}
                     </Link>
                 {/snippet}
             </Button>
@@ -192,7 +193,7 @@
     <!-- Recent activity -->
     <div class="rounded-xl border border-border bg-card shadow-sm">
         <div class="border-b border-border px-5 py-4">
-            <h2 class="text-sm font-semibold">Recent Commands</h2>
+            <h2 class="text-sm font-semibold">{t('dashboard.recent_commands')}</h2>
         </div>
 
         {#if recentLogs === undefined}
@@ -208,18 +209,18 @@
         {:else if recentLogs.length === 0}
             <div class="flex flex-col items-center justify-center gap-2 py-12 text-center text-muted-foreground">
                 <Terminal class="size-8 opacity-30" />
-                <p class="text-sm">No commands executed yet.</p>
+                <p class="text-sm">{t('dashboard.no_commands_executed')}</p>
             </div>
         {:else}
             <div class="divide-y divide-border overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead>
                         <tr class="text-xs font-medium text-muted-foreground">
-                            <th class="px-5 py-2 text-left">Device</th>
-                            <th class="px-5 py-2 text-left">Action</th>
-                            <th class="px-5 py-2 text-left">Status</th>
-                            <th class="px-5 py-2 text-right">Duration</th>
-                            <th class="px-5 py-2 text-right">Time</th>
+                            <th class="px-5 py-2 text-left">{t('common.device')}</th>
+                            <th class="px-5 py-2 text-left">{t('common.action')}</th>
+                            <th class="px-5 py-2 text-left">{t('common.status')}</th>
+                            <th class="px-5 py-2 text-right">{t('common.duration')}</th>
+                            <th class="px-5 py-2 text-right">{t('common.time')}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-border">

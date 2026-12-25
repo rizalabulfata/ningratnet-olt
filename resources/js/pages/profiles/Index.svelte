@@ -4,7 +4,7 @@
     export const layout = {
         breadcrumbs: [
             {
-                title: 'Command Profiles',
+                title: 'nav.command_profiles',
                 href: profilesIndex(),
             },
         ],
@@ -24,6 +24,7 @@
     import PageHeader from '@/components/PageHeader.svelte';
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
+    import { t } from '@/lib/i18n.svelte';
     import type { ColumnDef, PaginatedMeta } from '@/lib/table';
     import { buildTableQuery, hasActiveFilters } from '@/lib/table';
     import { notify } from '@/lib/toast';
@@ -65,14 +66,14 @@
         search = filters.search ?? '';
     });
 
-    const columns: ColumnDef[] = [
-        { key: 'name', label: 'Profile' },
-        { key: 'vendor', label: 'Vendor' },
-        { key: 'parent', label: 'Extends' },
-        { key: 'actions', label: 'Actions' },
-        { key: 'devices', label: 'Devices' },
+    const columns = $derived<ColumnDef[]>([
+        { key: 'name', label: t('profiles.col.profile') },
+        { key: 'vendor', label: t('profiles.col.vendor') },
+        { key: 'parent', label: t('profiles.col.extends') },
+        { key: 'actions', label: t('profiles.col.actions') },
+        { key: 'devices', label: t('profiles.col.devices') },
         { key: 'ops', label: '', class: 'text-right' },
-    ];
+    ]);
 
     function navigate(next: { search?: string; page?: number }) {
         loading = true;
@@ -92,8 +93,8 @@
 
     function cloneProfile(id: number) {
         router.post(toUrl(profilesClone(id)), {}, {
-            onSuccess: () => notify.success('Profile cloned.'),
-            onError: () => notify.error('Failed to clone profile.'),
+            onSuccess: () => notify.success(t('profiles.toast.cloned')),
+            onError: () => notify.error(t('profiles.toast.clone_failed')),
         });
     }
 
@@ -110,19 +111,19 @@
             onSuccess: () => {
                 deleteOpen = false;
                 deleteTarget = null;
-                notify.success('Profile deleted.');
+                notify.success(t('profiles.toast.deleted'));
             },
-            onError: () => notify.error('Failed to delete profile.'),
+            onError: () => notify.error(t('profiles.toast.delete_failed')),
         });
     }
 </script>
 
-<AppHead title="Command Profiles" />
+<AppHead title={t('profiles.title')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Command Profiles"
-        description="Define vendor Telnet login flows, commands, and output parsers."
+        title={t('profiles.title')}
+        description={t('profiles.description')}
     >
         {#snippet actions()}
             {#if can?.profiles.create}
@@ -130,7 +131,7 @@
                     {#snippet children(props)}
                         <Link {...props} href={toUrl(profilesCreate())}>
                             <Plus class="mr-1.5 size-4" />
-                            New Profile
+                            {t('profiles.new_profile')}
                         </Link>
                     {/snippet}
                 </Button>
@@ -150,9 +151,9 @@
         bind:search
         {loading}
         hasFilters={hasActiveFilters({ search })}
-        searchPlaceholder="Search profiles or vendors…"
-        emptyTitle="No command profiles"
-        emptyDescription="Create a profile or run the starter profile seeders."
+        searchPlaceholder={t('profiles.search_placeholder')}
+        emptyTitle={t('profiles.empty_title')}
+        emptyDescription={t('profiles.empty_desc')}
         onQueryChange={navigate}
         onResetFilters={() => {
             search = '';
@@ -166,7 +167,7 @@
                     {#if profile.is_system}
                         <Badge variant="secondary" class="gap-1 text-[11px]">
                             <Lock class="size-3" />
-                            System
+                            {t('common.system')}
                         </Badge>
                     {/if}
                 </div>
@@ -190,7 +191,7 @@
                             variant="ghost"
                             size="sm"
                             onclick={() => cloneProfile(profile.id)}
-                            aria-label={`Clone ${profile.name}`}
+                            aria-label={t('profiles.clone_aria', { name: profile.name })}
                         >
                             <Copy class="size-4" />
                         </Button>
@@ -201,7 +202,7 @@
                                 <Link
                                     {...props}
                                     href={toUrl(profilesEdit(profile.id))}
-                                    aria-label={`Edit ${profile.name}`}
+                                    aria-label={t('profiles.edit_aria', { name: profile.name })}
                                 >
                                     <Pencil class="size-4" />
                                 </Link>
@@ -214,7 +215,7 @@
                             variant="ghost"
                             size="sm"
                             onclick={() => confirmDelete(profile)}
-                            aria-label={`Delete ${profile.name}`}
+                            aria-label={t('profiles.delete_aria', { name: profile.name })}
                         >
                             <Trash2 class="size-4 text-destructive" />
                         </Button>
@@ -227,9 +228,11 @@
 
 <ConfirmDialog
     bind:open={deleteOpen}
-    title={`Delete ${deleteTarget?.name ?? 'profile'}?`}
-    description="Devices using this profile will have their profile unset."
-    confirmLabel="Delete"
+    title={t('profiles.delete_title', {
+        name: deleteTarget?.name ?? t('profiles.delete_fallback'),
+    })}
+    description={t('profiles.delete_desc')}
+    confirmLabel={t('common.delete')}
     destructive
     onConfirm={executeDelete}
 />

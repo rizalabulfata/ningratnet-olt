@@ -4,6 +4,7 @@
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
+    import { t } from '@/lib/i18n.svelte';
 
     let {
         onSuccess,
@@ -61,11 +62,11 @@
 
 {#if !passkeyRegister.isSupported}
     <div class="text-sm text-muted-foreground">
-        Passkeys are not supported in this browser.
+        {t('settings.passkeys.unsupported')}
     </div>
 {:else if !showForm}
     <Button variant="outline" onclick={() => (showForm = true)}>
-        Add passkey
+        {t('settings.passkeys.add')}
     </Button>
 {:else}
     <form
@@ -73,17 +74,17 @@
         class="space-y-4 rounded-lg border border-border bg-muted/50 p-4"
     >
         <div class="grid gap-2">
-            <Label for="passkey-name">Passkey name</Label>
+            <Label for="passkey-name">{t('settings.passkeys.name_label')}</Label>
             <Input
                 id="passkey-name"
                 type="text"
                 bind:value={name}
-                placeholder="e.g., MacBook Pro, iPhone"
+                placeholder={t('settings.passkeys.name_placeholder')}
                 class="mt-1 block w-full border-foreground/20"
                 autofocus
             />
             <p class="text-xs text-muted-foreground">
-                A name helps you identify this passkey later.
+                {t('settings.passkeys.name_hint')}
             </p>
         </div>
 
@@ -97,11 +98,11 @@
                 disabled={passkeyRegister.isLoading || !name.trim()}
             >
                 {passkeyRegister.isLoading
-                    ? 'Registering...'
-                    : 'Register passkey'}
+                    ? t('settings.passkeys.registering')
+                    : t('settings.passkeys.register')}
             </Button>
             <Button type="button" variant="ghost" onclick={handleCancel}>
-                Cancel
+                {t('common.cancel')}
             </Button>
         </div>
     </form>

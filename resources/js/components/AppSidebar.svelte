@@ -27,6 +27,7 @@
         SidebarMenuButton,
         SidebarMenuItem,
     } from '@/components/ui/sidebar';
+    import { t } from '@/lib/i18n.svelte';
     import { toUrl } from '@/lib/utils';
     import { dashboard } from '@/routes';
     import { index as auditLogsIndex } from '@/routes/audit-logs';
@@ -52,7 +53,7 @@
     const mainNavItems = $derived.by((): NavItem[] => {
         const items: NavItem[] = [
             {
-                title: 'Dashboard',
+                title: t('nav.dashboard'),
                 href: dashboard(),
                 icon: LayoutGrid,
             },
@@ -60,17 +61,17 @@
 
         if (can?.devices.viewAny) {
             items.push({
-                title: 'Devices',
+                title: t('nav.devices'),
                 href: devicesIndex(),
                 icon: Router,
             });
             items.push({
-                title: 'Device Health',
+                title: t('nav.device_health'),
                 href: deviceHealthIndex(),
                 icon: Activity,
             });
             items.push({
-                title: 'ONU Inventory',
+                title: t('nav.onu_inventory'),
                 href: onuInventoryIndex(),
                 icon: Cpu,
             });
@@ -78,7 +79,7 @@
 
         if (can?.profiles.viewAny) {
             items.push({
-                title: 'Command Profiles',
+                title: t('nav.command_profiles'),
                 href: commandProfilesIndex(),
                 icon: Terminal,
             });
@@ -86,7 +87,7 @@
 
         if (can?.telegramUsers.viewAny) {
             items.push({
-                title: 'Telegram Users',
+                title: t('nav.telegram_users'),
                 href: telegramUsersIndex(),
                 icon: Users,
             });
@@ -94,7 +95,7 @@
 
         if (can?.logs.viewAny) {
             items.push({
-                title: 'Audit Logs',
+                title: t('nav.audit_logs'),
                 href: auditLogsIndex(),
                 icon: ScrollText,
             });
@@ -102,7 +103,7 @@
 
         if (can?.settings.viewAny) {
             items.push({
-                title: 'Bot Settings',
+                title: t('nav.bot_settings'),
                 href: botSettingsIndex(),
                 icon: Bot,
             });
@@ -110,7 +111,7 @@
 
         if (can?.users?.manage) {
             items.push({
-                title: 'Users',
+                title: t('nav.users'),
                 href: usersIndex(),
                 icon: UserCog,
             });
@@ -118,14 +119,14 @@
 
         if (can?.roles?.manage) {
             items.push({
-                title: 'Roles & Permissions',
+                title: t('nav.roles_permissions'),
                 href: rolesIndex(),
                 icon: Shield,
             });
         }
 
         items.push({
-            title: 'Settings',
+            title: t('nav.settings'),
             href: profileEdit(),
             icon: Settings,
         });
@@ -133,13 +134,13 @@
         return items;
     });
 
-    const footerNavItems: NavItem[] = [
+    const footerNavItems = $derived<NavItem[]>([
         {
-            title: 'Router App',
+            title: t('nav.router_app'),
             href: 'https://ningratnet.com/router',
             icon: FolderGit2,
-        }
-    ];
+        },
+    ]);
 </script>
 
 <Sidebar collapsible="icon" variant="inset">

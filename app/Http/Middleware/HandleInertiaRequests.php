@@ -37,10 +37,12 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $locale = HandleLocale::apply($request);
 
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'locale' => $locale,
             'auth' => [
                 'user' => $user,
                 'can' => $user ? [

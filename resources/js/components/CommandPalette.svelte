@@ -6,6 +6,7 @@
     import { Dialog, DialogContent } from '@/components/ui/dialog';
     import { permittedPages, wrapIndex } from '@/lib/command-palette';
     import type { PaletteItem } from '@/lib/command-palette';
+    import { t } from '@/lib/i18n.svelte';
     import { toUrl } from '@/lib/utils';
     import { dashboard, quickSearch } from '@/routes';
     import { index as auditLogsIndex } from '@/routes/audit-logs';
@@ -149,9 +150,9 @@
                 value={query}
                 oninput={(e) => handleInput((e.currentTarget as HTMLInputElement).value)}
                 onkeydown={handleKeydown}
-                placeholder="Jump to page or search devices…"
+                placeholder={t('palette.placeholder')}
                 class="flex h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                aria-label="Command palette search"
+                aria-label={t('palette.aria_label')}
             />
             <kbd
                 class="ml-2 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
@@ -163,7 +164,7 @@
         <div class="max-h-80 overflow-y-auto p-2" role="listbox">
             {#if combinedItems.length === 0}
                 <p class="py-6 text-center text-sm text-muted-foreground">
-                    No matching pages or devices.
+                    {t('palette.empty')}
                 </p>
             {:else}
                 {#each combinedItems as item, idx (item.id)}
@@ -192,7 +193,11 @@
                                 {/if}
                             </div>
                         </div>
-                        <span class="text-xs text-muted-foreground">{item.group}</span>
+                        <span class="text-xs text-muted-foreground">
+                            {item.group === 'Devices'
+                                ? t('palette.group.devices')
+                                : t('palette.group.pages')}
+                        </span>
                     </button>
                 {/each}
             {/if}

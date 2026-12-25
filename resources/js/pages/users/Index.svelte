@@ -2,7 +2,7 @@
     import { index as usersIndex } from '@/routes/users';
 
     export const layout = {
-        breadcrumbs: [{ title: 'Users', href: usersIndex() }],
+        breadcrumbs: [{ title: 'users.breadcrumb', href: usersIndex() }],
     };
 </script>
 
@@ -18,6 +18,7 @@
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -109,10 +110,10 @@
         if (editingUser) {
             router.put(toUrl(usersUpdate(editingUser.id)), payload, {
                 onSuccess: () => {
-                    notify.success('User updated.');
+                    notify.success(t('users.toast.updated'));
                     formOpen = false;
                 },
-                onError: () => notify.error('Failed to update user.'),
+                onError: () => notify.error(t('users.toast.update_failed')),
                 onFinish: () => {
                     saving = false;
                 },
@@ -120,10 +121,10 @@
         } else {
             router.post(toUrl(usersStore()), payload, {
                 onSuccess: () => {
-                    notify.success('User created.');
+                    notify.success(t('users.toast.created'));
                     formOpen = false;
                 },
-                onError: () => notify.error('Failed to create user.'),
+                onError: () => notify.error(t('users.toast.create_failed')),
                 onFinish: () => {
                     saving = false;
                 },
@@ -136,10 +137,10 @@
         deleting = true;
         router.delete(toUrl(usersDestroy(deleteTarget.id)), {
             onSuccess: () => {
-                notify.success('User deleted.');
+                notify.success(t('users.toast.deleted'));
                 deleteTarget = null;
             },
-            onError: () => notify.error('Failed to delete user.'),
+            onError: () => notify.error(t('users.toast.delete_failed')),
             onFinish: () => {
                 deleting = false;
             },
@@ -147,17 +148,17 @@
     }
 </script>
 
-<AppHead title="Users" />
+<AppHead title={t('users.breadcrumb')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="User Management"
-        description="Manage web panel users and assign Admin or Maintenance roles."
+        title={t('users.title')}
+        description={t('users.description')}
     >
         {#snippet actions()}
             <Button type="button" size="sm" onclick={openCreate}>
                 <Plus class="mr-1.5 size-4" />
-                Add User
+                {t('users.add_user')}
             </Button>
         {/snippet}
     </PageHeader>
@@ -168,15 +169,17 @@
             class="rounded-xl border border-border bg-card p-5"
         >
             <h2 class="mb-4 text-base font-medium">
-                {editingUser ? `Edit User: ${editingUser.name}` : 'Create User'}
+                {editingUser
+                    ? t('users.edit_user', { name: editingUser.name })
+                    : t('users.create_user')}
             </h2>
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="space-y-1.5">
-                    <Label for="user-name">Name</Label>
+                    <Label for="user-name">{t('common.name')}</Label>
                     <Input id="user-name" bind:value={name} required />
                 </div>
                 <div class="space-y-1.5">
-                    <Label for="user-email">Email</Label>
+                    <Label for="user-email">{t('common.email')}</Label>
                     <Input
                         id="user-email"
                         type="email"
@@ -187,8 +190,8 @@
                 <div class="space-y-1.5">
                     <Label for="user-password">
                         {editingUser
-                            ? 'Password (leave blank to keep current)'
-                            : 'Password'}
+                            ? t('users.password_keep')
+                            : t('users.password')}
                     </Label>
                     <Input
                         id="user-password"
@@ -198,7 +201,7 @@
                     />
                 </div>
                 <div class="space-y-1.5">
-                    <Label for="user-role">Role</Label>
+                    <Label for="user-role">{t('common.role')}</Label>
                     <select
                         id="user-role"
                         bind:value={roleId}
@@ -211,14 +214,14 @@
                 </div>
                 <div class="space-y-1.5 sm:col-span-2">
                     <Label for="user-telegram">
-                        Linked Telegram Account (for password reset)
+                        {t('users.linked_telegram')}
                     </Label>
                     <select
                         id="user-telegram"
                         bind:value={telegramId}
                         class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs"
                     >
-                        <option value="">None (Email only)</option>
+                        <option value="">{t('users.telegram_none')}</option>
                         {#each telegramUsers as tg (tg.id)}
                             <option value={tg.telegram_id}>
                                 {tg.name}{tg.username
@@ -236,10 +239,10 @@
                     size="sm"
                     onclick={() => (formOpen = false)}
                 >
-                    Cancel
+                    {t('common.cancel')}
                 </Button>
                 <Button type="submit" size="sm" disabled={saving}>
-                    {saving ? 'Saving…' : 'Save User'}
+                    {saving ? t('common.saving') : t('users.save_user')}
                 </Button>
             </div>
         </form>
@@ -251,10 +254,10 @@
                 class="border-b border-border bg-muted/40 text-xs uppercase text-muted-foreground"
             >
                 <tr>
-                    <th class="px-4 py-3">Name</th>
-                    <th class="px-4 py-3">Email</th>
-                    <th class="px-4 py-3">Role</th>
-                    <th class="px-4 py-3 text-right">Actions</th>
+                    <th class="px-4 py-3">{t('common.name')}</th>
+                    <th class="px-4 py-3">{t('common.email')}</th>
+                    <th class="px-4 py-3">{t('common.role')}</th>
+                    <th class="px-4 py-3 text-right">{t('common.actions')}</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -276,7 +279,7 @@
                                     onclick={() => openEdit(user)}
                                 >
                                     <Pencil class="mr-1 size-3.5" />
-                                    Edit
+                                    {t('common.edit')}
                                 </Button>
                                 {#if user.id !== currentUserId}
                                     <Button
@@ -286,7 +289,7 @@
                                         onclick={() => (deleteTarget = user)}
                                     >
                                         <Trash2 class="mr-1 size-3.5" />
-                                        Delete
+                                        {t('common.delete')}
                                     </Button>
                                 {/if}
                             </div>
@@ -298,7 +301,7 @@
                             colspan="4"
                             class="px-4 py-8 text-center text-muted-foreground"
                         >
-                            No users found.
+                            {t('users.empty')}
                         </td>
                     </tr>
                 {/each}
@@ -309,11 +312,14 @@
 
 <ConfirmDialog
     open={deleteTarget !== null}
-    title="Delete user?"
+    title={t('users.delete_title')}
     description={deleteTarget
-        ? `Delete ${deleteTarget.name} (${deleteTarget.email})?`
+        ? t('users.delete_desc', {
+              name: deleteTarget.name,
+              email: deleteTarget.email,
+          })
         : ''}
-    confirmLabel="Delete"
+    confirmLabel={t('common.delete')}
     destructive
     loading={deleting}
     onConfirm={confirmDelete}

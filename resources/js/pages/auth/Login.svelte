@@ -1,7 +1,7 @@
 <script module lang="ts">
     export const layout = {
-        title: 'Welcome back',
-        description: 'Sign in to access your OLT operations console',
+        title: 'auth.login.title',
+        description: 'auth.login.description',
     };
 </script>
 
@@ -18,6 +18,7 @@
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
     import { Spinner } from '@/components/ui/spinner';
+    import { t } from '@/lib/i18n.svelte';
     import { store } from '@/routes/login';
     import { request } from '@/routes/password';
 
@@ -30,7 +31,7 @@
     } = $props();
 </script>
 
-<AppHead title="Log in" />
+<AppHead title={t('auth.login.head')} />
 
 {#if status}
     <div
@@ -50,7 +51,7 @@
     {#snippet children({ errors, processing })}
         <div class="grid gap-5">
             <div class="grid gap-2">
-                <Label for="email">Email address</Label>
+                <Label for="email">{t('auth.login.email')}</Label>
                 <Input
                     id="email"
                     type="email"
@@ -64,10 +65,10 @@
 
             <div class="grid gap-2">
                 <div class="flex items-center justify-between">
-                    <Label for="password">Password</Label>
+                    <Label for="password">{t('auth.login.password')}</Label>
                     {#if canResetPassword}
                         <TextLink href={request()} class="text-xs font-medium">
-                            Forgot your password?
+                            {t('auth.login.forgot')}
                         </TextLink>
                     {/if}
                 </div>
@@ -84,7 +85,7 @@
             <div class="flex items-center justify-between">
                 <Label for="remember" class="flex items-center space-x-2.5 text-sm">
                     <Checkbox id="remember" name="remember" />
-                    <span>Keep me signed in</span>
+                    <span>{t('auth.login.remember')}</span>
                 </Label>
             </div>
 
@@ -97,7 +98,7 @@
                 {#if processing}
                     <Spinner />
                 {:else}
-                    <span>Log in to Console</span>
+                    <span>{t('auth.login.submit')}</span>
                     <ArrowRight class="ml-1.5 size-4" />
                 {/if}
             </Button>

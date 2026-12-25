@@ -3,6 +3,7 @@
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
@@ -32,3 +33,20 @@ Route::get('.well-known/passkey-endpoints', function () {
         'manage' => route('security.edit'),
     ]);
 })->name('well-known.passkeys');
+
+Route::post('settings/locale', function (Request $request) {
+    $validated = $request->validate([
+        'locale' => ['required', 'string', 'in:en,id'],
+    ]);
+
+    $locale = $validated['locale'];
+    $request->session()->put('locale', $locale);
+
+    $cookie = cookie('locale', $locale, 60 * 24 * 365, '/', null, null, false, false, 'lax');
+
+    if ($request->expectsJson()) {
+        return response()->json(['locale' => $locale])->withCookie($cookie);
+    }
+
+    return back()->withCookie($cookie);
+})->name('locale.update');

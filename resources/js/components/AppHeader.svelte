@@ -40,6 +40,7 @@
     } from '@/components/ui/tooltip';
     import UserMenuContent from '@/components/UserMenuContent.svelte';
     import { currentUrlState } from '@/lib/currentUrl.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import { getInitials } from '@/lib/initials';
     import { toUrl } from '@/lib/utils';
     import { dashboard } from '@/routes';
@@ -57,21 +58,21 @@
     const activeItemStyles =
         'text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100';
 
-    const mainNavItems: NavItem[] = [
+    const mainNavItems = $derived<NavItem[]>([
         {
-            title: 'Dashboard',
+            title: t('nav.dashboard'),
             href: dashboard(),
             icon: LayoutGrid,
         },
-    ];
+    ]);
 
-    const rightNavItems: NavItem[] = [
+    const rightNavItems = $derived<NavItem[]>([
         {
-            title: 'Router App',
+            title: t('nav.router_app'),
             href: 'https://ningratnet.com/router',
             icon: Folder,
-        }
-    ];
+        },
+    ]);
 </script>
 
 <div>
@@ -94,7 +95,7 @@
                         {/snippet}
                     </SheetTrigger>
                     <SheetContent side="left" class="w-[300px] p-6">
-                        <SheetTitle class="sr-only">Navigation menu</SheetTitle>
+                        <SheetTitle class="sr-only">{t('nav.menu')}</SheetTitle>
                         <SheetHeader class="flex justify-start text-left">
                             <AppLogoIcon
                                 class="size-6 fill-current text-black dark:text-white"

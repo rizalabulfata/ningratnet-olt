@@ -3,8 +3,8 @@
 
     export const layout = {
         breadcrumbs: [
-            { title: 'Command Profiles', href: profilesIndex() },
-            { title: 'Create Profile', href: profilesCreate() },
+            { title: 'nav.command_profiles', href: profilesIndex() },
+            { title: 'profiles.create.breadcrumb', href: profilesCreate() },
         ],
     };
 </script>
@@ -12,6 +12,7 @@
 <script lang="ts">
     import AppHead from '@/components/AppHead.svelte';
     import PageHeader from '@/components/PageHeader.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import ProfileForm from './Form.svelte';
 
     let {
@@ -21,12 +22,12 @@
     } = $props();
 </script>
 
-<AppHead title="Create Command Profile" />
+<AppHead title={t('profiles.create.head')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="New Command Profile"
-        description="Create a vendor profile or extend an existing template."
+        title={t('profiles.create.title')}
+        description={t('profiles.create.desc')}
     />
 
     <ProfileForm {parents} />

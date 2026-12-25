@@ -2,7 +2,7 @@
     import { index as rolesIndex } from '@/routes/roles';
 
     export const layout = {
-        breadcrumbs: [{ title: 'Roles & Permissions', href: rolesIndex() }],
+        breadcrumbs: [{ title: 'roles.breadcrumb', href: rolesIndex() }],
     };
 </script>
 
@@ -17,6 +17,7 @@
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -91,8 +92,8 @@
             },
             {
                 preserveScroll: true,
-                onSuccess: () => notify.success('Role permissions saved.'),
-                onError: () => notify.error('Failed to save role permissions.'),
+                onSuccess: () => notify.success(t('roles.toast.saved')),
+                onError: () => notify.error(t('roles.toast.save_failed')),
                 onFinish: () => {
                     saving = false;
                 },
@@ -111,30 +112,30 @@
             },
             {
                 onSuccess: () => {
-                    notify.success('Role created.');
+                    notify.success(t('roles.toast.created'));
                     newRoleName = '';
                     newRoleDesc = '';
                     createOpen = false;
                 },
-                onError: () => notify.error('Failed to create role.'),
+                onError: () => notify.error(t('roles.toast.create_failed')),
             },
         );
     }
 
     function deleteRole(role: RoleRow) {
         router.delete(toUrl(rolesDestroy(role.id)), {
-            onSuccess: () => notify.success('Role deleted.'),
-            onError: () => notify.error('Cannot delete role.'),
+            onSuccess: () => notify.success(t('roles.toast.deleted')),
+            onError: () => notify.error(t('roles.toast.delete_failed')),
         });
     }
 </script>
 
-<AppHead title="Roles & Permissions" />
+<AppHead title={t('roles.breadcrumb')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Roles & Permission Policies"
-        description="Configure panel access and Telegram command permissions per role (Admin, Maintenance, or custom)."
+        title={t('roles.title')}
+        description={t('roles.description')}
     >
         {#snippet actions()}
             <Button
@@ -143,7 +144,7 @@
                 onclick={() => (createOpen = !createOpen)}
             >
                 <Plus class="mr-1.5 size-4" />
-                New Role
+                {t('roles.new_role')}
             </Button>
         {/snippet}
     </PageHeader>
@@ -155,7 +156,7 @@
         >
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="space-y-1.5">
-                    <Label for="new-role-name">Role Name</Label>
+                    <Label for="new-role-name">{t('roles.role_name')}</Label>
                     <Input
                         id="new-role-name"
                         bind:value={newRoleName}
@@ -163,7 +164,7 @@
                     />
                 </div>
                 <div class="space-y-1.5">
-                    <Label for="new-role-desc">Description</Label>
+                    <Label for="new-role-desc">{t('common.description')}</Label>
                     <Input id="new-role-desc" bind:value={newRoleDesc} />
                 </div>
             </div>
@@ -174,9 +175,9 @@
                     size="sm"
                     onclick={() => (createOpen = false)}
                 >
-                    Cancel
+                    {t('common.cancel')}
                 </Button>
-                <Button type="submit" size="sm">Create Role</Button>
+                <Button type="submit" size="sm">{t('roles.create_role')}</Button>
             </div>
         </form>
     {/if}
@@ -184,7 +185,7 @@
     <div class="grid gap-6 lg:grid-cols-4">
         <div class="space-y-2 rounded-xl border border-border bg-card p-4">
             <h2 class="mb-2 text-sm font-medium text-muted-foreground">
-                Roles
+                {t('roles.list_heading')}
             </h2>
             {#each roles as role (role.id)}
                 <button
@@ -211,11 +212,11 @@
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="grid flex-1 gap-3 sm:grid-cols-2">
                         <div class="space-y-1">
-                            <Label for="role-name">Role Name</Label>
+                            <Label for="role-name">{t('roles.role_name')}</Label>
                             <Input id="role-name" bind:value={editName} />
                         </div>
                         <div class="space-y-1">
-                            <Label for="role-desc">Description</Label>
+                            <Label for="role-desc">{t('common.description')}</Label>
                             <Input
                                 id="role-desc"
                                 bind:value={editDescription}
@@ -231,7 +232,7 @@
                                 onclick={() => deleteRole(selectedRole)}
                             >
                                 <Trash2 class="mr-1.5 size-4" />
-                                Delete
+                                {t('common.delete')}
                             </Button>
                         {/if}
                         <Button
@@ -241,14 +242,14 @@
                             onclick={savePolicy}
                         >
                             <Save class="mr-1.5 size-4" />
-                            {saving ? 'Saving…' : 'Save Policy'}
+                            {saving ? t('common.saving') : t('roles.save_policy')}
                         </Button>
                     </div>
                 </div>
 
                 <div>
                     <h3 class="mb-3 text-sm font-semibold">
-                        Web Panel Permissions
+                        {t('roles.panel_permissions')}
                     </h3>
                     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {#each Object.entries(permissionCatalog.panel) as [key, label] (key)}
@@ -269,7 +270,7 @@
 
                 <div>
                     <h3 class="mb-3 text-sm font-semibold">
-                        Telegram Bot Commands
+                        {t('roles.telegram_commands')}
                     </h3>
                     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                         {#each Object.entries(permissionCatalog.telegram_commands) as [key, label] (key)}

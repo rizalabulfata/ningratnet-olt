@@ -3,8 +3,8 @@
 
     export const layout = {
         breadcrumbs: [
-            { title: 'Telegram Users', href: telegramUsersIndex() },
-            { title: 'Role & Scope', href: telegramUsersIndex() },
+            { title: 'nav.telegram_users', href: telegramUsersIndex() },
+            { title: 'telegram_users.edit.breadcrumb', href: telegramUsersIndex() },
         ],
     };
 </script>
@@ -19,6 +19,7 @@
     import { Button } from '@/components/ui/button';
     import { Checkbox } from '@/components/ui/checkbox';
     import { Input } from '@/components/ui/input';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -101,13 +102,13 @@
         e.preventDefault();
         form.put(toUrl(usersUpdate(telegramUser.id)), {
             preserveScroll: true,
-            onSuccess: () => notify.success('Role and scopes saved.'),
-            onError: () => notify.error('Failed to update user scopes.'),
+            onSuccess: () => notify.success(t('telegram_users.toast.saved')),
+            onError: () => notify.error(t('telegram_users.toast.save_failed')),
         });
     }
 </script>
 
-<AppHead title={`Edit ${telegramUser.name}`} />
+<AppHead title={t('telegram_users.edit.head', { name: telegramUser.name })} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
@@ -121,7 +122,7 @@
 
     <form onsubmit={submit} class="grid max-w-4xl gap-6">
         <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
-            <FormField label="Bot Role" forId="role" error={form.errors.role} required>
+            <FormField label={t('telegram_users.edit.bot_role')} forId="role" error={form.errors.role} required>
                 <select
                     id="role"
                     bind:value={form.role}
@@ -134,13 +135,13 @@
             </FormField>
 
             {#if policyRoles.length > 0}
-                <FormField label="Permission Policy Role" forId="role_id" error={form.errors.role_id}>
+                <FormField label={t('telegram_users.edit.policy_role')} forId="role_id" error={form.errors.role_id}>
                     <select
                         id="role_id"
                         bind:value={form.role_id}
                         class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                     >
-                        <option value={null}>Use legacy Bot Role</option>
+                        <option value={null}>{t('telegram_users.edit.legacy_role')}</option>
                         {#each policyRoles as pr (pr.id)}
                             <option value={pr.id}>{pr.name}</option>
                         {/each}
@@ -152,23 +153,25 @@
         <div class="grid gap-4 rounded-xl border border-border bg-card p-6">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h2 class="text-base font-medium">Device & Group Scope</h2>
+                    <h2 class="text-base font-medium">{t('telegram_users.edit.scope_title')}</h2>
                     <p class="text-xs text-muted-foreground">
-                        Select device groups and/or individual devices this user can access.
+                        {t('telegram_users.edit.scope_desc')}
                     </p>
                 </div>
                 <Input
                     bind:value={scopeSearch}
-                    placeholder="Filter devices or groups…"
+                    placeholder={t('telegram_users.edit.scope_placeholder')}
                     class="sm:max-w-xs"
-                    aria-label="Filter devices or groups"
+                    aria-label={t('telegram_users.edit.scope_placeholder')}
                 />
             </div>
 
             <div class="grid gap-6 md:grid-cols-2">
                 <div>
                     <h3 class="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-                        Device Groups ({form.device_group_ids.length} selected)
+                        {t('telegram_users.edit.groups_heading', {
+                            count: form.device_group_ids.length,
+                        })}
                     </h3>
                     <div class="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border p-2">
                         {#each filteredGroups as g (g.id)}
@@ -190,7 +193,9 @@
 
                 <div>
                     <h3 class="mb-2 text-xs font-semibold uppercase text-muted-foreground">
-                        Direct Devices ({form.device_ids.length} selected)
+                        {t('telegram_users.edit.devices_heading', {
+                            count: form.device_ids.length,
+                        })}
                     </h3>
                     <div class="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border p-2">
                         {#each filteredDevices as d (d.id)}
@@ -217,8 +222,10 @@
             </div>
 
             <div class="rounded-md bg-muted/40 p-3 text-xs">
-                <strong>Effective Access Summary:</strong>
-                {effectiveDevices.length} active device(s)
+                <strong>{t('telegram_users.edit.effective_summary')}</strong>
+                {t('telegram_users.edit.effective_count', {
+                    count: effectiveDevices.length,
+                })}
                 {#if effectiveDevices.length > 0}
                     — {effectiveDevices.map((d) => d.name).join(', ')}
                 {/if}
@@ -228,11 +235,13 @@
         <div class="flex items-center justify-end gap-3">
             <Button asChild variant="outline">
                 {#snippet children(props)}
-                    <Link {...props} href={toUrl(usersIndex())}>Back</Link>
+                    <Link {...props} href={toUrl(usersIndex())}>{t('common.back')}</Link>
                 {/snippet}
             </Button>
             <Button type="submit" disabled={form.processing}>
-                {form.processing ? 'Saving…' : 'Save Role & Scope'}
+                {form.processing
+                    ? t('common.saving')
+                    : t('telegram_users.edit.save')}
             </Button>
         </div>
     </form>

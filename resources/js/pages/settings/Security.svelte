@@ -4,7 +4,7 @@
     export const layout = {
         breadcrumbs: [
             {
-                title: 'Security settings',
+                title: 'settings.security.breadcrumb',
                 href: edit(),
             },
         ],
@@ -26,6 +26,7 @@
     import ManageTwoFactor from '@/components/ManageTwoFactor.svelte';
     import ManagePasskeys from '@/components/ManagePasskeys.svelte';
     import type { Props as ManagePasskeysProps } from '@/components/ManagePasskeys.svelte';
+    import { t } from '@/lib/i18n.svelte';
     const canManageTwoFactor = $derived(Boolean(page.props.canManageTwoFactor));
     const requiresConfirmation = $derived(
         Boolean(page.props.requiresConfirmation),
@@ -41,15 +42,15 @@
     let { passwordRules }: { passwordRules: string } = $props();
 </script>
 
-<AppHead title="Security settings" />
+<AppHead title={t('settings.security.breadcrumb')} />
 
-<h1 class="sr-only">Security settings</h1>
+<h1 class="sr-only">{t('settings.security.breadcrumb')}</h1>
 
 <div class="space-y-6">
     <Heading
         variant="small"
-        title="Update password"
-        description="Ensure your account is using a long, random password to stay secure"
+        title={t('settings.security.update_password_title')}
+        description={t('settings.security.update_password_desc')}
     />
 
     <Form
@@ -61,38 +62,38 @@
     >
         {#snippet children({ errors, processing })}
             <div class="grid gap-2">
-                <Label for="current_password">Current password</Label>
+                <Label for="current_password">{t('settings.security.current_password')}</Label>
                 <PasswordInput
                     id="current_password"
                     name="current_password"
                     class="mt-1 block w-full"
                     autocomplete="current-password"
-                    placeholder="Current password"
+                    placeholder={t('settings.security.current_password')}
                 />
                 <InputError message={errors.current_password} />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password">New password</Label>
+                <Label for="password">{t('settings.security.new_password')}</Label>
                 <PasswordInput
                     id="password"
                     name="password"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
-                    placeholder="New password"
+                    placeholder={t('settings.security.new_password')}
                     passwordrules={passwordRules}
                 />
                 <InputError message={errors.password} />
             </div>
 
             <div class="grid gap-2">
-                <Label for="password_confirmation">Confirm password</Label>
+                <Label for="password_confirmation">{t('settings.security.confirm_password')}</Label>
                 <PasswordInput
                     id="password_confirmation"
                     name="password_confirmation"
                     class="mt-1 block w-full"
                     autocomplete="new-password"
-                    placeholder="Confirm password"
+                    placeholder={t('settings.security.confirm_password')}
                     passwordrules={passwordRules}
                 />
                 <InputError message={errors.password_confirmation} />
@@ -104,7 +105,7 @@
                     disabled={processing}
                     data-test="update-password-button"
                 >
-                    Save
+                    {t('common.save')}
                 </Button>
             </div>
         {/snippet}

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Badge } from '@/components/ui/badge';
+    import { t } from '@/lib/i18n.svelte';
     import { cn } from '@/lib/utils';
 
     let {
@@ -27,9 +28,19 @@
         return 'border-border bg-muted text-muted-foreground';
     });
 
-    const displayLabel = $derived(
-        label ?? status.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-    );
+    const displayLabel = $derived.by(() => {
+        if (label) {
+            return label;
+        }
+        const key = `status.${normalized}`;
+        const translated = t(key);
+        if (translated !== key) {
+            return translated;
+        }
+        return status
+            .replaceAll('_', ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+    });
 </script>
 
 <Badge variant="outline" class={cn('font-medium', badgeClasses, className)}>

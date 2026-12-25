@@ -1,13 +1,14 @@
 <script lang="ts">
     import { Link, page } from '@inertiajs/svelte';
     import AppHead from '@/components/AppHead.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import { toUrl } from '@/lib/utils';
     import { dashboard, login } from '@/routes';
 
     const auth = $derived(page.props.auth);
 </script>
 
-<AppHead title="Welcome">
+<AppHead title={t('welcome.title')}>
     <link rel="preconnect" href="https://rsms.me/" />
     <link rel="stylesheet" href="https://rsms.me/inter/inter.css" />
 </AppHead>
@@ -24,14 +25,14 @@
                     href={toUrl(dashboard())}
                     class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
                 >
-                    Dashboard
+                    {t('nav.dashboard')}
                 </Link>
             {:else}
                 <Link
                     href={toUrl(login())}
                     class="inline-block rounded-sm border border-transparent px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#19140035] dark:text-[#EDEDEC] dark:hover:border-[#3E3E3A]"
                 >
-                    Log in
+                    {t('welcome.login')}
                 </Link>
             {/if}
         </nav>
@@ -45,10 +46,9 @@
             <div
                 class="flex-1 rounded-br-lg rounded-bl-lg bg-white p-6 pb-12 text-[13px] leading-5 shadow-[inset_0px_0px_0px_1px_rgba(26,26,0,0.16)] lg:rounded-tl-lg lg:rounded-br-none lg:p-20 dark:bg-[#161615] dark:text-[#EDEDEC] dark:shadow-[inset_0px_0px_0px_1px_#fffaed2d]"
             >
-                <h1 class="mb-1 font-medium">Let's get started</h1>
+                <h1 class="mb-1 font-medium">{t('welcome.heading')}</h1>
                 <p class="mb-2 text-[#706f6c] dark:text-[#A1A09A]">
-                    Laravel has an incredibly rich ecosystem. <br />We suggest
-                    starting with the following.
+                    {t('welcome.subtitle')}
                 </p>
                 <ul class="mb-4 flex flex-col lg:mb-6">
                     <li
@@ -64,13 +64,13 @@
                             </span>
                         </span>
                         <span>
-                            Read the
+                            {t('welcome.read_docs')}
                             <a
                                 href="https://laravel.com/docs"
                                 target="_blank"
                                 class="ml-1 inline-flex items-center space-x-1 font-medium text-[#f53003] underline underline-offset-4 dark:text-[#FF4433]"
                             >
-                                <span>Documentation</span>
+                                <span>{t('welcome.documentation')}</span>
                                 <svg
                                     width="10"
                                     height="11"
@@ -101,7 +101,7 @@
                             </span>
                         </span>
                         <span>
-                            Watch video tutorials at
+                            {t('welcome.watch_videos')}
                             <a
                                 href="https://laracasts.com"
                                 target="_blank"
@@ -133,7 +133,7 @@
                             target="_blank"
                             class="inline-block rounded-sm border border-black bg-[#1b1b18] px-5 py-1.5 text-sm leading-normal text-white hover:border-black hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:border-white dark:hover:bg-white"
                         >
-                            Deploy now
+                            {t('welcome.deploy_now')}
                         </a>
                     </li>
                 </ul>

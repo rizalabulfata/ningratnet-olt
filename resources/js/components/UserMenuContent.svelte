@@ -9,6 +9,7 @@
         DropdownMenuSeparator,
     } from '@/components/ui/dropdown-menu';
     import UserInfo from '@/components/UserInfo.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import { toUrl } from '@/lib/utils';
     import { logout } from '@/routes';
     import { edit } from '@/routes/profile';
@@ -44,7 +45,7 @@
                 onclick={props.onClick}
             >
                 <Settings class="mr-2 h-4 w-4" />
-                Settings
+                {t('nav.settings')}
             </Link>
         {/snippet}
     </DropdownMenuItem>
@@ -60,7 +61,7 @@
             data-test="logout-button"
         >
             <LogOut class="mr-2 h-4 w-4" />
-            Log out
+            {t('nav.logout')}
         </Link>
     {/snippet}
 </DropdownMenuItem>

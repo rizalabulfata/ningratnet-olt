@@ -11,6 +11,7 @@
         DialogTitle,
         DialogTrigger,
     } from '@/components/ui/dialog';
+    import { t } from '@/lib/i18n.svelte';
     import type { Passkey } from '@/types/auth';
 
     let {
@@ -50,10 +51,12 @@
                 {/if}
             </div>
             <p class="text-sm text-muted-foreground">
-                Added {passkey.created_at_diff}
+                {t('settings.passkeys.added', { time: passkey.created_at_diff })}
                 {#if passkey.last_used_at_diff}
                     <span class="mx-1 text-muted-foreground/50">/</span>
-                    Last used {passkey.last_used_at_diff}
+                    {t('settings.passkeys.last_used', {
+                        time: passkey.last_used_at_diff,
+                    })}
                 {/if}
             </p>
         </div>
@@ -69,22 +72,21 @@
                     onclick={props.onClick}
                 >
                     <Trash2 class="h-4 w-4" />
-                    <span class="sr-only">Remove</span>
+                    <span class="sr-only">{t('common.remove')}</span>
                 </Button>
             {/snippet}
         </DialogTrigger>
 
         <DialogContent>
-            <DialogTitle>Remove passkey</DialogTitle>
+            <DialogTitle>{t('settings.passkeys.remove_title')}</DialogTitle>
             <DialogDescription>
-                Are you sure you want to remove the "{passkey.name}" passkey?
-                You will no longer be able to use it to sign in.
+                {t('settings.passkeys.remove_desc', { name: passkey.name })}
             </DialogDescription>
             <DialogFooter>
                 <DialogClose asChild>
                     {#snippet children(props)}
                         <Button variant="secondary" onclick={props.onClick}>
-                            Cancel
+                            {t('common.cancel')}
                         </Button>
                     {/snippet}
                 </DialogClose>
@@ -93,7 +95,9 @@
                     disabled={isDeleting}
                     onclick={handleDelete}
                 >
-                    {isDeleting ? 'Removing...' : 'Remove passkey'}
+                    {isDeleting
+                        ? t('settings.passkeys.removing')
+                        : t('settings.passkeys.remove_confirm')}
                 </Button>
             </DialogFooter>
         </DialogContent>

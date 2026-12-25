@@ -4,7 +4,7 @@
     export const layout = {
         breadcrumbs: [
             {
-                title: 'Audit Logs',
+                title: 'nav.audit_logs',
                 href: auditLogsIndex(),
             },
         ],
@@ -19,6 +19,7 @@
     import PageHeader from '@/components/PageHeader.svelte';
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Button } from '@/components/ui/button';
+    import { t } from '@/lib/i18n.svelte';
     import type { ColumnDef, PaginatedMeta, SortDirection } from '@/lib/table';
     import { buildTableQuery, hasActiveFilters } from '@/lib/table';
     import { toUrl } from '@/lib/utils';
@@ -81,14 +82,14 @@
         dateTo = queryFilters.date_to ?? '';
     });
 
-    const columns: ColumnDef[] = [
-        { key: 'device', label: 'Device' },
-        { key: 'action_key', label: 'Action', sortable: true },
-        { key: 'status', label: 'Status', sortable: true },
-        { key: 'duration_ms', label: 'Duration', sortable: true, class: 'text-right' },
-        { key: 'error', label: 'Error' },
-        { key: 'created_at', label: 'Executed At', sortable: true },
-    ];
+    const columns = $derived<ColumnDef[]>([
+        { key: 'device', label: t('audit.col.device') },
+        { key: 'action_key', label: t('audit.col.action'), sortable: true },
+        { key: 'status', label: t('audit.col.status'), sortable: true },
+        { key: 'duration_ms', label: t('audit.col.duration'), sortable: true, class: 'text-right' },
+        { key: 'error', label: t('audit.col.error') },
+        { key: 'created_at', label: t('audit.col.executed_at'), sortable: true },
+    ]);
 
     function navigate(next: {
         search?: string;
@@ -171,12 +172,12 @@
     );
 </script>
 
-<AppHead title="Audit Logs" />
+<AppHead title={t('audit.title')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Audit Logs"
-        description="Inspect commands executed across devices by bot and panel users."
+        title={t('audit.title')}
+        description={t('audit.description')}
     >
         {#snippet actions()}
             {#if can?.logs?.export}
@@ -184,7 +185,7 @@
                     {#snippet children(props)}
                         <a {...props} href={exportHref} target="_blank" rel="noopener">
                             <Download class="mr-2 size-4" />
-                            Export CSV
+                            {t('common.export_csv')}
                         </a>
                     {/snippet}
                 </Button>
@@ -205,9 +206,9 @@
         sort={queryFilters.sort}
         direction={queryFilters.direction}
         {loading}
-        searchPlaceholder="Search action, device, error…"
-        emptyTitle="No command logs yet"
-        emptyDescription="Commands executed via the bot or admin panel will appear here."
+        searchPlaceholder={t('audit.search_placeholder')}
+        emptyTitle={t('audit.empty_title')}
+        emptyDescription={t('audit.empty_desc')}
         onQueryChange={navigate}
         onResetFilters={resetFilters}
         hasFilters={activeFilters}
@@ -217,9 +218,9 @@
                 bind:value={deviceFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by device"
+                aria-label={t('audit.filter.device')}
             >
-                <option value="">All Devices</option>
+                <option value="">{t('audit.filter.all_devices')}</option>
                 {#each devices as device (device.id)}
                     <option value={String(device.id)}>{device.name}</option>
                 {/each}
@@ -229,9 +230,9 @@
                 bind:value={actionFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by action"
+                aria-label={t('audit.filter.action')}
             >
-                <option value="">All Actions</option>
+                <option value="">{t('audit.filter.all_actions')}</option>
                 {#each actionKeys as ak (ak.value)}
                     <option value={ak.value}>{ak.label}</option>
                 {/each}
@@ -241,9 +242,9 @@
                 bind:value={statusFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by status"
+                aria-label={t('audit.filter.status')}
             >
-                <option value="">All Statuses</option>
+                <option value="">{t('audit.filter.all_statuses')}</option>
                 {#each statuses as s (s.value)}
                     <option value={s.value}>{s.label}</option>
                 {/each}
@@ -254,14 +255,14 @@
                 bind:value={dateFrom}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                aria-label="From date"
+                aria-label={t('audit.filter.date_from')}
             />
             <input
                 type="date"
                 bind:value={dateTo}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                aria-label="To date"
+                aria-label={t('audit.filter.date_to')}
             />
         {/snippet}
 

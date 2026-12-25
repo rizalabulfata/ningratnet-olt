@@ -3,8 +3,8 @@
 
     export const layout = {
         breadcrumbs: [
-            { title: 'Devices', href: devicesIndex() },
-            { title: 'Create Device', href: devicesCreate() },
+            { title: 'nav.devices', href: devicesIndex() },
+            { title: 'devices.create.breadcrumb', href: devicesCreate() },
         ],
     };
 </script>
@@ -12,6 +12,7 @@
 <script lang="ts">
     import AppHead from '@/components/AppHead.svelte';
     import PageHeader from '@/components/PageHeader.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import DeviceForm from './Form.svelte';
 
     let {
@@ -29,12 +30,12 @@
     } = $props();
 </script>
 
-<AppHead title="Create Device" />
+<AppHead title={t('devices.create.breadcrumb')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Add Device"
-        description="Register a new OLT or switch for Telegram bot access."
+        title={t('devices.create.title')}
+        description={t('devices.create.desc')}
     />
 
     <DeviceForm {groups} {profiles} {types} {transports} {drivers} />
