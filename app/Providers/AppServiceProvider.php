@@ -16,6 +16,7 @@ use App\Policies\DevicePolicy;
 use App\Policies\SettingPolicy;
 use App\Policies\TelegramUserPolicy;
 use App\Services\Telegram\BotTokenResolver;
+use App\Services\Telegram\TelegramErrorNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Date;
@@ -33,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(TelegramErrorNotifier::class);
     }
 
     /**

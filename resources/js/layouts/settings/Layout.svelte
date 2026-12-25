@@ -1,11 +1,12 @@
 <script lang="ts">
-    import { Link } from '@inertiajs/svelte';
+    import { Link, page } from '@inertiajs/svelte';
     import type { Snippet } from 'svelte';
     import Heading from '@/components/Heading.svelte';
     import { Button } from '@/components/ui/button';
     import { Separator } from '@/components/ui/separator';
     import { currentUrlState } from '@/lib/currentUrl.svelte';
     import { toUrl } from '@/lib/utils';
+    import { edit as editAlerts } from '@/routes/alerts';
     import { edit as editAppearance } from '@/routes/appearance';
     import { edit as editProfile } from '@/routes/profile';
     import { edit as editSecurity } from '@/routes/security';
@@ -17,7 +18,7 @@
         children?: Snippet;
     } = $props();
 
-    const sidebarNavItems: NavItem[] = [
+    const sidebarNavItems: NavItem[] = $derived([
         {
             title: 'Profile',
             href: editProfile(),
@@ -30,7 +31,15 @@
             title: 'Appearance',
             href: editAppearance(),
         },
-    ];
+        ...(page.props.auth.can?.settings.viewAny
+            ? [
+                  {
+                      title: 'Alerts',
+                      href: editAlerts(),
+                  },
+              ]
+            : []),
+    ]);
 
     const url = currentUrlState();
 </script>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\AlertSettingController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -24,6 +25,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
+
+    Route::get('settings/alerts', [AlertSettingController::class, 'edit'])
+        ->middleware('can:settings.viewAny')
+        ->name('alerts.edit');
+
+    Route::put('settings/alerts', [AlertSettingController::class, 'update'])
+        ->middleware('can:settings.update')
+        ->name('alerts.update');
+
+    Route::post('settings/alerts/test', [AlertSettingController::class, 'test'])
+        ->middleware('can:settings.update')
+        ->name('alerts.test');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

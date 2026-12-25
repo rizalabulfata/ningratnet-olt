@@ -10,6 +10,7 @@ use App\Domain\Olt\Telnet\CircuitBreaker;
 use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Models\CommandLog;
 use App\Models\Device;
+use App\Services\Telegram\TelegramErrorNotifier;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
@@ -21,6 +22,7 @@ class ActionService
         private readonly DriverResolver $driverResolver = new DriverResolver,
         private readonly ProfileResolver $profileResolver = new ProfileResolver,
         private readonly CircuitBreaker $circuitBreaker = new CircuitBreaker,
+        private readonly ?TelegramErrorNotifier $errorNotifier = null,
     ) {}
 
     /**
@@ -167,6 +169,16 @@ class ActionService
                     error: $e->getMessage(),
                     actor: $actor,
                     errorClass: class_basename($e),
+                );
+
+                $this->notifier()->notifyFailedAction(
+                    device: $device,
+                    action: $action,
+                    errorClass: class_basename($e),
+                    errorMessage: $e->getMessage(),
+                    actor: $actor,
+                    durationMs: $durationMs,
+                    exception: $e,
                 );
 
                 throw $e;
@@ -328,6 +340,16 @@ class ActionService
                     actor: $actor,
                     errorClass: class_basename($e),
                 );
+
+                $this->notifier()->notifyFailedAction(
+                    device: $device,
+                    action: $item['action'],
+                    errorClass: class_basename($e),
+                    errorMessage: $e->getMessage(),
+                    actor: $actor,
+                    durationMs: $durationMs,
+                    exception: $e,
+                );
             }
 
             throw $e;
@@ -381,6 +403,11 @@ class ActionService
         return $params === []
             ? $action->value
             : $action->value.' '.json_encode($params, JSON_THROW_ON_ERROR);
+    }
+
+    private function notifier(): TelegramErrorNotifier
+    {
+        return $this->errorNotifier ?? app(TelegramErrorNotifier::class);
     }
 
     private function writeLog(
