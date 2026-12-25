@@ -66,6 +66,12 @@
         form.put(toUrl(updateAlerts()), { preserveScroll: true });
     }
 
+    function readXsrfToken(): string {
+        const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+
     async function sendTestAlert() {
         sendingTest = true;
         testResult = null;
@@ -73,15 +79,12 @@
         try {
             const response = await fetch(toUrl(testAlert()), {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN':
-                        (
-                            document.querySelector(
-                                'meta[name="csrf-token"]',
-                            ) as HTMLMetaElement | null
-                        )?.content ?? '',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': readXsrfToken(),
                 },
                 body: JSON.stringify({
                     telegram_chat_id: form.telegram_chat_id || null,

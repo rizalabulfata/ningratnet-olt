@@ -53,7 +53,12 @@ class AlertSettingController extends Controller
         Setting::set(TelegramErrorNotifier::SETTING_NOTIFY_FAILED_ACTIONS, (bool) $data['notify_failed_actions']);
         Setting::set(TelegramErrorNotifier::SETTING_COOLDOWN_SECONDS, (int) $data['cooldown_seconds']);
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Telegram alert settings saved.']);
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Telegram alert settings saved.'),
+        ]);
+
+        return back();
     }
 
     public function test(Request $request, TelegramErrorNotifier $notifier): JsonResponse
