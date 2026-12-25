@@ -26,7 +26,9 @@
         SidebarMenu,
         SidebarMenuButton,
         SidebarMenuItem,
+        useSidebar,
     } from '@/components/ui/sidebar';
+    import { createMobileNavClickHandler } from '@/lib/sidebar-mobile';
     import { toUrl } from '@/lib/utils';
     import { dashboard } from '@/routes';
     import { index as auditLogsIndex } from '@/routes/audit-logs';
@@ -48,6 +50,7 @@
     } = $props();
 
     const can = $derived(page.props.auth?.can);
+    const { isMobile, setOpenMobile } = useSidebar();
 
     const mainNavItems = $derived.by((): NavItem[] => {
         const items: NavItem[] = [
@@ -152,6 +155,11 @@
                             {...props}
                             href={toUrl(dashboard())}
                             class={props.class}
+                            onclick={createMobileNavClickHandler(
+                                () => $isMobile,
+                                setOpenMobile,
+                                props.onclick,
+                            )}
                         >
                             <AppLogo />
                         </Link>

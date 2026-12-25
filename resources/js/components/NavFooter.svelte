@@ -5,7 +5,9 @@
         SidebarMenu,
         SidebarMenuButton,
         SidebarMenuItem,
+        useSidebar,
     } from '@/components/ui/sidebar';
+    import { createMobileNavClickHandler } from '@/lib/sidebar-mobile';
     import { toUrl } from '@/lib/utils';
     import type { NavItem } from '@/types';
 
@@ -16,6 +18,8 @@
         items: NavItem[];
         class?: string;
     } = $props();
+
+    const { isMobile, setOpenMobile } = useSidebar();
 </script>
 
 <SidebarGroup class={`group-data-[collapsible=icon]:p-0 ${className}`}>
@@ -34,6 +38,11 @@
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 class={props.class}
+                                onclick={createMobileNavClickHandler(
+                                    () => $isMobile,
+                                    setOpenMobile,
+                                    props.onclick,
+                                )}
                             >
                                 {#if item.icon}
                                     <item.icon class="size-4 shrink-0" />

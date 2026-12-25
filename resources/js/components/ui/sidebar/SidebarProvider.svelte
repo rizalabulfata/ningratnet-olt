@@ -1,7 +1,9 @@
 <script lang="ts">
+    import { router } from '@inertiajs/svelte';
     import type { Snippet } from 'svelte';
     import { derived, readable, writable } from 'svelte/store';
     import { onMount, setContext } from 'svelte';
+    import { registerMobileSidebarNavigationClose } from '@/lib/sidebar-mobile';
     import { cn } from '@/lib/utils';
     import { TooltipProvider } from '@/components/ui/tooltip';
     import {
@@ -39,7 +41,12 @@
         }
 
         const media = window.matchMedia('(max-width: 768px)');
-        const update = () => set(media.matches);
+        const update = () => {
+            set(media.matches);
+            if (!media.matches) {
+                openMobile.set(false);
+            }
+        };
         update();
         media.addEventListener('change', update);
         return () => media.removeEventListener('change', update);
@@ -74,8 +81,16 @@
             }
         };
 
+        const removeNavigateListener = registerMobileSidebarNavigationClose(
+            router,
+            setOpenMobile,
+        );
+
         window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
+        return () => {
+            window.removeEventListener('keydown', handler);
+            removeNavigateListener();
+        };
     });
 
     const context: SidebarContext = {
