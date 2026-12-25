@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
+use App\Http\Controllers\Settings\SyncScheduleController;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
@@ -24,6 +25,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
+
+    Route::get('settings/sync-schedule', [SyncScheduleController::class, 'edit'])
+        ->middleware('can:settings.viewAny')
+        ->name('sync-schedule.edit');
+
+    Route::patch('settings/sync-schedule', [SyncScheduleController::class, 'update'])
+        ->middleware('can:settings.update')
+        ->name('sync-schedule.update');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {
