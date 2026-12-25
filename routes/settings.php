@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\AlertSettingController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\SyncScheduleController;
@@ -33,6 +34,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('settings/sync-schedule', [SyncScheduleController::class, 'update'])
         ->middleware('can:settings.update')
         ->name('sync-schedule.update');
+
+    Route::get('settings/alerts', [AlertSettingController::class, 'edit'])
+        ->middleware('can:settings.viewAny')
+        ->name('alerts.edit');
+
+    Route::put('settings/alerts', [AlertSettingController::class, 'update'])
+        ->middleware('can:settings.update')
+        ->name('alerts.update');
+
+    Route::post('settings/alerts/test', [AlertSettingController::class, 'test'])
+        ->middleware('can:settings.update')
+        ->name('alerts.test');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {
