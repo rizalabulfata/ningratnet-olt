@@ -225,6 +225,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('can:devices.viewAny')
         ->name('onu-inventory.check');
 
+    Route::post('onu-inventory/{onuInventory}/restart', [OnuInventoryController::class, 'restart'])
+        ->middleware('can:devices.update')
+        ->name('onu-inventory.restart');
+
     Route::get('quick-search', QuickSearchController::class)
         ->middleware('can:devices.viewAny')
         ->name('quick-search');

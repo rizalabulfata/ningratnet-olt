@@ -7,6 +7,7 @@ use App\Domain\Olt\ActionService;
 use App\Domain\Olt\Drivers\ActionNotSupportedException;
 use App\Domain\Olt\DTO\OnuIdentifier;
 use App\Domain\Olt\Telnet\Exceptions\CircuitBreakerOpenException;
+use App\Domain\Olt\Telnet\Exceptions\TelnetCommandErrorException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetConnectionException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetSlotTimeoutException;
 use App\Domain\Olt\Telnet\Exceptions\TelnetTimeoutException;
@@ -81,13 +82,20 @@ class RunQuickRestartOnuJob implements ShouldQueue
 
         try {
             $deviceLimiter->ensureWithinLimit($device);
-            $actionService->run($device, ActionKey::OnuReboot, $params, $user, true);
-            $succeeded = true;
+            $result = $actionService->run($device, ActionKey::OnuReboot, $params, $user, true);
 
-            $cooldown = max(0, (int) Setting::get('bot.restart_cooldown_seconds', 60));
+            if ($result->success) {
+                $succeeded = true;
 
-            if ($cooldown > 0) {
-                Cache::put("tg:restart_cd:{$inventory->id}", time() + $cooldown, $cooldown);
+                $cooldown = max(0, (int) Setting::get('bot.restart_cooldown_seconds', 60));
+
+                if ($cooldown > 0) {
+                    Cache::put("tg:restart_cd:{$inventory->id}", time() + $cooldown, $cooldown);
+                }
+            } else {
+                $reason = $result->error !== null && trim($result->error) !== ''
+                    ? trim($result->error)
+                    : __('bot.errors.olt_unreachable', locale: $locale);
             }
         } catch (TelegramRateLimitException $e) {
             $reason = '⏳ '.$e->getMessage();
@@ -97,9 +105,17 @@ class RunQuickRestartOnuJob implements ShouldQueue
             $reason = '⏳ Perangkat sedang sibuk, silakan coba lagi.';
         } catch (TelnetTimeoutException) {
             $reason = __('bot.errors.telnet_timeout', locale: $locale);
+        } catch (TelnetCommandErrorException $e) {
+            $reason = trim($e->getMessage()) !== '' ? trim($e->getMessage()) : __('bot.errors.olt_unreachable', locale: $locale);
         } catch (TelnetConnectionException|CircuitBreakerOpenException) {
             $reason = __('bot.errors.olt_unreachable', locale: $locale);
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            Log::warning('Quick ONU restart failed unexpectedly', [
+                'device_id' => $device->id,
+                'inventory_id' => $inventory->id,
+                'error' => $e->getMessage(),
+                'exception' => $e::class,
+            ]);
             $reason = __('bot.errors.olt_unreachable', locale: $locale);
         }
 

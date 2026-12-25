@@ -19,10 +19,12 @@
     import Copy from '@lucide/svelte/icons/copy';
     import Cpu from '@lucide/svelte/icons/cpu';
     import Download from '@lucide/svelte/icons/download';
+    import Power from '@lucide/svelte/icons/power';
     import RefreshCw from '@lucide/svelte/icons/refresh-cw';
     import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
     import WifiOff from '@lucide/svelte/icons/wifi-off';
     import AppHead from '@/components/AppHead.svelte';
+    import ConfirmDialog from '@/components/ConfirmDialog.svelte';
     import DataTable from '@/components/DataTable.svelte';
     import PageHeader from '@/components/PageHeader.svelte';
     import StatusBadge from '@/components/StatusBadge.svelte';
@@ -43,6 +45,7 @@
         check as onuInventoryCheck,
         exportMethod as onuInventoryExport,
         index as onuInventoryRoute,
+        restart as onuInventoryRestart,
         sync as onuInventorySync,
     } from '@/routes/onu-inventory';
 
@@ -145,6 +148,9 @@
     let selectedOnu = $state<OnuRow | null>(null);
     let checkResult = $state<OnuCheckResponse | null>(null);
     let checkError = $state<string | null>(null);
+    let restartConfirmOpen = $state(false);
+    let restarting = $state(false);
+    let restartFeedback = $state<{ ok: boolean; message: string } | null>(null);
 
     const SCROLL_STORAGE_KEY = 'onu-inventory:scrollY';
 
@@ -285,24 +291,29 @@
         notify.success(`Copied ${text}`);
     }
 
+    function getXsrfToken(): string {
+        const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+        return match ? decodeURIComponent(match[1]) : '';
+    }
+
     async function checkOnu(item: OnuRow) {
         selectedOnu = item;
         checkOpen = true;
         checkResult = null;
         checkError = null;
+        restartFeedback = null;
         checkingId = item.id;
 
         try {
-            const csrf =
-                document
-                    .querySelector('meta[name="csrf-token"]')
-                    ?.getAttribute('content') ?? '';
+            const xsrf = getXsrfToken();
             const res = await fetch(toUrl(onuInventoryCheck(item.id)), {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrf,
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
                 },
                 body: JSON.stringify({ force_fresh: true }),
             });
@@ -322,6 +333,55 @@
             checkError = 'Network error while checking ONU optical status.';
         } finally {
             checkingId = null;
+        }
+    }
+
+    async function confirmRestartOnu() {
+        if (!selectedOnu || restarting) return;
+
+        restarting = true;
+        restartFeedback = null;
+
+        try {
+            const xsrf = getXsrfToken();
+            const res = await fetch(toUrl(onuInventoryRestart(selectedOnu.id)), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+                },
+            });
+
+            const payload = (await res.json().catch(() => null)) as {
+                ok?: boolean;
+                message?: string;
+                error?: string;
+            } | null;
+
+            if (res.ok && payload?.ok) {
+                const message =
+                    payload.message ??
+                    `Restart command sent to ${selectedOnu.name ?? selectedOnu.onu_id}.`;
+                restartFeedback = { ok: true, message };
+                notify.success(message);
+            } else {
+                const message =
+                    payload?.error ??
+                    payload?.message ??
+                    `Failed to restart ONU (HTTP ${res.status}).`;
+                restartFeedback = { ok: false, message };
+                notify.error(message);
+            }
+        } catch {
+            const message = 'Network error while sending ONU restart command.';
+            restartFeedback = { ok: false, message };
+            notify.error(message);
+        } finally {
+            restarting = false;
+            restartConfirmOpen = false;
         }
     }
 
@@ -900,20 +960,54 @@
             </div>
         {/if}
 
+        {#if restartFeedback}
+            <div
+                class={`rounded-lg border p-3 text-xs ${
+                    restartFeedback.ok
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
+                }`}
+            >
+                {restartFeedback.message}
+            </div>
+        {/if}
+
         <DialogFooter>
+            {#if can?.devices.update && selectedOnu?.device}
+                <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={restarting || checkingId !== null}
+                    onclick={() => (restartConfirmOpen = true)}
+                >
+                    <Power class="mr-1.5 size-3.5" />
+                    Restart ONU
+                </Button>
+            {/if}
             <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!selectedOnu || checkingId !== null}
+                disabled={!selectedOnu || checkingId !== null || restarting}
                 onclick={() => selectedOnu && checkOnu(selectedOnu)}
             >
                 <RefreshCw class={`mr-1.5 size-3.5 ${checkingId !== null ? 'animate-spin' : ''}`} />
                 Refresh
             </Button>
-            <Button type="button" size="sm" onclick={() => (checkOpen = false)}>
+            <Button type="button" size="sm" disabled={restarting} onclick={() => (checkOpen = false)}>
                 Close
             </Button>
         </DialogFooter>
     </DialogContent>
 </Dialog>
+
+<ConfirmDialog
+    bind:open={restartConfirmOpen}
+    title="Restart ONU"
+    description={`Are you sure you want to restart ${selectedOnu?.name ?? 'NA'} (${selectedOnu?.onu_id ?? ''}) on ${selectedOnu?.device?.name ?? 'this OLT'}? The customer will briefly lose connectivity while the ONU reboots.`}
+    confirmLabel="Restart ONU"
+    destructive={true}
+    loading={restarting}
+    onConfirm={confirmRestartOnu}
+/>

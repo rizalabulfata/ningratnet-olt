@@ -45,7 +45,7 @@ class HisfocusWebDriver implements OltDriver
     public function execute(Device $device, ActionKey $action, array $params = []): ActionResult
     {
         if (! $this->supports($device, $action)) {
-            throw new RuntimeException("Action '{$action->value}' is not supported by HisfocusWebDriver.");
+            throw new ActionNotSupportedException("Action '{$action->value}' is not supported by HisfocusWebDriver.");
         }
 
         $start = hrtime(true);
