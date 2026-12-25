@@ -6,8 +6,10 @@
         SidebarMenu,
         SidebarMenuButton,
         SidebarMenuItem,
+        useSidebar,
     } from '@/components/ui/sidebar';
     import { currentUrlState } from '@/lib/currentUrl.svelte';
+    import { createMobileNavClickHandler } from '@/lib/sidebar-mobile';
     import { toUrl } from '@/lib/utils';
     import type { NavItem } from '@/types';
 
@@ -18,6 +20,7 @@
     } = $props();
 
     const url = currentUrlState();
+    const { isMobile, setOpenMobile } = useSidebar();
 </script>
 
 <SidebarGroup class="px-2 py-0">
@@ -35,6 +38,11 @@
                             {...props}
                             href={toUrl(item.href)}
                             class={props.class}
+                            onclick={createMobileNavClickHandler(
+                                () => $isMobile,
+                                setOpenMobile,
+                                props.onclick,
+                            )}
                         >
                             {#if item.icon}
                                 <item.icon class="size-4 shrink-0" />
