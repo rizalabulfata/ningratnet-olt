@@ -7,16 +7,18 @@
         DialogFooter,
         DialogTitle,
     } from '@/components/ui/dialog';
+    import { t } from '@/lib/i18n.svelte';
 
     let {
         open = $bindable(false),
         title,
         description,
-        confirmLabel = 'Confirm',
-        cancelLabel = 'Cancel',
+        confirmLabel,
+        cancelLabel,
         destructive = false,
         loading = false,
         onConfirm,
+        onCancel,
     }: {
         open?: boolean;
         title: string;
@@ -26,6 +28,7 @@
         destructive?: boolean;
         loading?: boolean;
         onConfirm: () => void | Promise<void>;
+        onCancel?: () => void;
     } = $props();
 </script>
 
@@ -40,9 +43,12 @@
                 type="button"
                 variant="outline"
                 disabled={loading}
-                onclick={() => (open = false)}
+                onclick={() => {
+                    open = false;
+                    onCancel?.();
+                }}
             >
-                {cancelLabel}
+                {cancelLabel ?? t('common.cancel')}
             </Button>
             <Button
                 type="button"
@@ -50,7 +56,9 @@
                 disabled={loading}
                 onclick={() => onConfirm()}
             >
-                {loading ? 'Processing…' : confirmLabel}
+                {loading
+                    ? t('common.processing')
+                    : (confirmLabel ?? t('common.confirm'))}
             </Button>
         </DialogFooter>
     </DialogContent>

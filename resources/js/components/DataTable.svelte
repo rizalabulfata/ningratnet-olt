@@ -11,6 +11,7 @@
     import TableSkeleton from '@/components/TableSkeleton.svelte';
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
+    import { t } from '@/lib/i18n.svelte';
     import type { ColumnDef, PaginatedMeta, SortDirection } from '@/lib/table';
     import { toggleSortDirection } from '@/lib/table';
 
@@ -22,10 +23,10 @@
         sort,
         direction = 'asc',
         loading = false,
-        searchPlaceholder = 'Search…',
+        searchPlaceholder,
         searchDebounceMs = 500,
-        emptyTitle = 'No records found',
-        emptyDescription = 'Try adjusting your search or filters.',
+        emptyTitle,
+        emptyDescription,
         rowKey = 'id',
         inlineMobileToolbar = false,
         onQueryChange,
@@ -93,9 +94,9 @@
                 type="search"
                 value={search}
                 oninput={(e) => handleSearchInput((e.currentTarget as HTMLInputElement).value)}
-                placeholder={searchPlaceholder}
+                placeholder={searchPlaceholder ?? t('common.search')}
                 class="pl-9"
-                aria-label={searchPlaceholder}
+                aria-label={searchPlaceholder ?? t('common.search')}
             />
         </div>
 
@@ -110,7 +111,7 @@
             {#if hasFilters && onResetFilters}
                 <Button type="button" variant="ghost" size="sm" onclick={onResetFilters}>
                     <X class="mr-1 size-4" />
-                    Reset
+                    {t('common.reset')}
                 </Button>
             {/if}
         </div>
@@ -119,7 +120,10 @@
     {#if loading}
         <TableSkeleton rows={5} columns={columns.length} />
     {:else if items.length === 0}
-        <EmptyState title={emptyTitle} description={emptyDescription} />
+        <EmptyState
+            title={emptyTitle ?? t('common.no_records')}
+            description={emptyDescription ?? t('common.no_records_hint')}
+        />
     {:else}
         <div class="w-full max-w-full overflow-x-auto rounded-xl border border-border bg-card">
             <table class="w-full border-collapse text-left text-sm">
@@ -162,7 +166,11 @@
         {#if meta && meta.last_page > 1}
             <div class="flex flex-col gap-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                 <span class="text-xs sm:text-sm">
-                    Page {meta.current_page} of {meta.last_page} ({meta.total} total)
+                    {t('common.page_of', {
+                        current: meta.current_page,
+                        last: meta.last_page,
+                        total: meta.total,
+                    })}
                 </span>
                 <div class="flex items-center justify-between gap-2 sm:justify-end">
                     <Button
@@ -173,7 +181,7 @@
                         onclick={() => handlePage(meta.current_page - 1)}
                     >
                         <ChevronLeft class="mr-1 size-4" />
-                        Previous
+                        {t('common.previous')}
                     </Button>
                     <Button
                         type="button"
@@ -182,7 +190,7 @@
                         disabled={meta.current_page >= meta.last_page}
                         onclick={() => handlePage(meta.current_page + 1)}
                     >
-                        Next
+                        {t('common.next')}
                         <ChevronRight class="ml-1 size-4" />
                     </Button>
                 </div>

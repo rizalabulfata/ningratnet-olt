@@ -1,3 +1,4 @@
+import { t } from '@/lib/i18n.svelte';
 import type { AuthPermissions } from '@/types';
 
 export type PaletteItem = {
@@ -23,8 +24,8 @@ export function permittedPages(
     const items: PaletteItem[] = [
         {
             id: 'page-dashboard',
-            label: 'Dashboard',
-            description: 'Overview and live status',
+            label: t('nav.dashboard'),
+            description: t('palette.desc.dashboard'),
             href: routes.dashboard,
             group: 'Pages',
         },
@@ -33,8 +34,8 @@ export function permittedPages(
     if (can?.devices.viewAny) {
         items.push({
             id: 'page-devices',
-            label: 'Devices',
-            description: 'Manage OLTs and switches',
+            label: t('nav.devices'),
+            description: t('palette.desc.devices'),
             href: routes.devices,
             group: 'Pages',
         });
@@ -43,8 +44,8 @@ export function permittedPages(
     if (can?.profiles.viewAny) {
         items.push({
             id: 'page-profiles',
-            label: 'Command Profiles',
-            description: 'Vendor commands and parsers',
+            label: t('nav.command_profiles'),
+            description: t('palette.desc.profiles'),
             href: routes.profiles,
             group: 'Pages',
         });
@@ -53,8 +54,8 @@ export function permittedPages(
     if (can?.telegramUsers.viewAny) {
         items.push({
             id: 'page-telegram-users',
-            label: 'Telegram Users',
-            description: 'Approve and scope bot users',
+            label: t('nav.telegram_users'),
+            description: t('palette.desc.telegram_users'),
             href: routes.telegramUsers,
             group: 'Pages',
         });
@@ -63,8 +64,8 @@ export function permittedPages(
     if (can?.logs.viewAny) {
         items.push({
             id: 'page-audit-logs',
-            label: 'Audit Logs',
-            description: 'Command execution history',
+            label: t('nav.audit_logs'),
+            description: t('palette.desc.audit_logs'),
             href: routes.auditLogs,
             group: 'Pages',
         });
@@ -73,8 +74,8 @@ export function permittedPages(
     if (can?.settings.viewAny) {
         items.push({
             id: 'page-bot-settings',
-            label: 'Bot Settings',
-            description: 'Telegram token, webhook, rate limits',
+            label: t('nav.bot_settings'),
+            description: t('palette.desc.bot_settings'),
             href: routes.botSettings,
             group: 'Pages',
         });
@@ -82,8 +83,8 @@ export function permittedPages(
 
     items.push({
         id: 'page-settings',
-        label: 'Settings',
-        description: 'Account, security, and appearance',
+        label: t('nav.settings'),
+        description: t('palette.desc.settings'),
         href: routes.settings,
         group: 'Pages',
     });

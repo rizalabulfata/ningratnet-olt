@@ -8,6 +8,7 @@
     import { Checkbox } from '@/components/ui/checkbox';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -126,13 +127,13 @@
                 onSuccess: () => {
                     form.password = '';
                     form.enable_password = '';
-                    notify.success('Device updated.');
+                    notify.success(t('devices.toast.updated'));
                 },
-                onError: () => notify.error('Please fix the form errors.'),
+                onError: () => notify.error(t('devices.toast.fix_form')),
             });
         } else {
             form.transform(payloadTransform).post(toUrl(devicesStore()), {
-                onError: () => notify.error('Please fix the form errors.'),
+                onError: () => notify.error(t('devices.toast.fix_form')),
             });
         }
     }
@@ -167,14 +168,14 @@
             } else {
                 testResult = {
                     success: false,
-                    message: `HTTP ${res.status} error`,
+                    message: t('common.http_error', { status: res.status }),
                     latency_ms: 0,
                 };
             }
         } catch {
             testResult = {
                 success: false,
-                message: 'Network error while testing connection.',
+                message: t('devices.form.test_network_error'),
                 latency_ms: 0,
             };
         } finally {
@@ -185,31 +186,31 @@
 
 <form onsubmit={submit} class="grid max-w-3xl gap-6">
     <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
-        <FormField label="Device Name" forId="name" error={form.errors.name} required>
+        <FormField label={t('devices.form.name')} forId="name" error={form.errors.name} required>
             <Input id="name" bind:value={form.name} placeholder="OLT-CORE-01" />
         </FormField>
 
-        <FormField label="Type" forId="type" error={form.errors.type} required>
+        <FormField label={t('common.type')} forId="type" error={form.errors.type} required>
             <select
                 id="type"
                 bind:value={form.type}
                 class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
-                {#each types as t (t.value)}
-                    <option value={t.value}>{t.label}</option>
+                {#each types as typ (typ.value)}
+                    <option value={typ.value}>{typ.label}</option>
                 {/each}
             </select>
         </FormField>
 
-        <FormField label="Host / IP" forId="host" error={form.errors.host} required>
+        <FormField label={t('devices.form.host')} forId="host" error={form.errors.host} required>
             <Input id="host" bind:value={form.host} placeholder="10.10.1.10" />
         </FormField>
 
-        <FormField label="Telnet Port" forId="port" error={form.errors.port} required>
+        <FormField label={t('devices.form.port')} forId="port" error={form.errors.port} required>
             <Input id="port" type="number" min={1} max={65535} bind:value={form.port} />
         </FormField>
 
-        <FormField label="Transport" forId="transport" error={form.errors.transport} required>
+        <FormField label={t('devices.form.transport')} forId="transport" error={form.errors.transport} required>
             <select
                 id="transport"
                 bind:value={form.transport}
@@ -221,16 +222,16 @@
             </select>
         </FormField>
 
-        <FormField label="Vendor" forId="vendor" error={form.errors.vendor}>
+        <FormField label={t('common.vendor')} forId="vendor" error={form.errors.vendor}>
             <Input id="vendor" bind:value={form.vendor} placeholder="ZTE" />
         </FormField>
 
-        <FormField label="Model" forId="model" error={form.errors.model}>
+        <FormField label={t('devices.form.model')} forId="model" error={form.errors.model}>
             <Input id="model" bind:value={form.model} placeholder="C320" />
         </FormField>
 
         <FormField
-            label="Command Profile"
+            label={t('devices.form.command_profile')}
             forId="command_profile_id"
             error={form.errors.command_profile_id}
         >
@@ -239,7 +240,7 @@
                 bind:value={form.command_profile_id}
                 class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
-                <option value="">None</option>
+                <option value="">{t('common.none')}</option>
                 {#each profiles as p (p.id)}
                     <option value={String(p.id)}>
                         {p.name}{p.vendor ? ` (${p.vendor})` : ''}
@@ -248,20 +249,20 @@
             </select>
         </FormField>
 
-        <FormField label="Device Group" forId="group_id" error={form.errors.group_id}>
+        <FormField label={t('devices.form.device_group')} forId="group_id" error={form.errors.group_id}>
             <select
                 id="group_id"
                 bind:value={form.group_id}
                 class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
-                <option value="">Ungrouped</option>
+                <option value="">{t('devices.show.ungrouped')}</option>
                 {#each groups as g (g.id)}
                     <option value={String(g.id)}>{g.name}</option>
                 {/each}
             </select>
         </FormField>
 
-        <FormField label="Driver" forId="driver" error={form.errors.driver}>
+        <FormField label={t('devices.form.driver')} forId="driver" error={form.errors.driver}>
             <select
                 id="driver"
                 bind:value={form.driver}
@@ -274,7 +275,7 @@
         </FormField>
 
         <FormField
-            label="Max Concurrent Sessions"
+            label={t('devices.form.max_sessions')}
             forId="max_sessions"
             error={form.errors.max_sessions}
             required
@@ -284,10 +285,10 @@
 
         <div class="sm:col-span-2">
             <FormField
-                label="Tags"
+                label={t('devices.form.tags')}
                 forId="tags"
                 error={form.errors.tags}
-                hint="Comma-separated tags (e.g. core, jakarta, gpon)"
+                hint={t('devices.form.tags_hint')}
             >
                 <Input id="tags" bind:value={tagsInput} placeholder="core, gpon" />
             </FormField>
@@ -299,28 +300,28 @@
                 checked={form.is_active}
                 onCheckedChange={(v) => (form.is_active = Boolean(v))}
             />
-            <Label for="is_active">Device is active</Label>
+            <Label for="is_active">{t('devices.form.is_active')}</Label>
         </div>
     </div>
 
     <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
         <div class="sm:col-span-2">
-            <h2 class="text-base font-medium">Telnet Credentials</h2>
+            <h2 class="text-base font-medium">{t('devices.form.telnet_creds')}</h2>
             <p class="text-xs text-muted-foreground">
-                Passwords are encrypted at rest and never sent back to the browser.
+                {t('devices.form.telnet_creds_hint')}
             </p>
         </div>
 
-        <FormField label="Username" forId="username" error={form.errors.username} required>
+        <FormField label={t('devices.form.username')} forId="username" error={form.errors.username} required>
             <Input id="username" bind:value={form.username} autocomplete="off" />
         </FormField>
 
         <FormField
-            label="Password"
+            label={t('devices.form.password')}
             forId="password"
             error={form.errors.password}
             required={!isEdit}
-            hint={isEdit ? 'Leave blank to keep existing password.' : undefined}
+            hint={isEdit ? t('devices.form.password_keep_hint') : undefined}
         >
             <PasswordInput
                 id="password"
@@ -333,12 +334,12 @@
         </FormField>
 
         <FormField
-            label="Enable Password (Optional)"
+            label={t('devices.form.enable_password')}
             forId="enable_password"
             error={form.errors.enable_password}
             hint={
                 isEdit && device?.has_enable_password
-                    ? 'Configured. Leave blank to keep existing.'
+                    ? t('devices.form.configured_keep_hint')
                     : undefined
             }
         >
@@ -360,7 +361,7 @@
                     checked={form.clear_enable_password}
                     onCheckedChange={(v) => (form.clear_enable_password = Boolean(v))}
                 />
-                <Label for="clear_enable_password">Clear enable password</Label>
+                <Label for="clear_enable_password">{t('devices.form.clear_enable_password')}</Label>
             </div>
         {/if}
     </div>
@@ -368,27 +369,27 @@
     {#if form.transport === 'web'}
         <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
             <div class="sm:col-span-2">
-                <h2 class="text-base font-medium">Web (HTTP) Credentials</h2>
+                <h2 class="text-base font-medium">{t('devices.form.web_creds')}</h2>
                 <p class="text-xs text-muted-foreground">
-                    Used when Transport is set to Web (HTTP). Falls back to Telnet username/password if left blank.
+                    {t('devices.form.web_creds_hint')}
                 </p>
             </div>
 
-            <FormField label="Web Port" forId="web_port" error={form.errors.web_port}>
+            <FormField label={t('devices.form.web_port')} forId="web_port" error={form.errors.web_port}>
                 <Input id="web_port" type="number" min={1} max={65535} bind:value={form.web_port} placeholder="80" />
             </FormField>
 
-            <FormField label="Web Username" forId="web_username" error={form.errors.web_username}>
+            <FormField label={t('devices.form.web_username')} forId="web_username" error={form.errors.web_username}>
                 <Input id="web_username" bind:value={form.web_username} placeholder="admin" autocomplete="off" />
             </FormField>
 
             <FormField
-                label="Web Password"
+                label={t('devices.form.web_password')}
                 forId="web_password"
                 error={form.errors.web_password}
                 hint={
                     isEdit && device?.has_web_password
-                        ? 'Configured. Leave blank to keep existing.'
+                        ? t('devices.form.configured_keep_hint')
                         : undefined
                 }
             >
@@ -411,7 +412,7 @@
                         checked={form.clear_web_password}
                         onCheckedChange={(v) => (form.clear_web_password = Boolean(v))}
                     />
-                    <Label for="clear_web_password">Clear web password</Label>
+                    <Label for="clear_web_password">{t('devices.form.clear_web_password')}</Label>
                 </div>
             {/if}
         </div>
@@ -421,9 +422,9 @@
         <div class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
             <div class="flex items-center justify-between gap-4">
                 <div>
-                    <h3 class="text-sm font-medium">Connection Check</h3>
+                    <h3 class="text-sm font-medium">{t('devices.form.connection_check')}</h3>
                     <p class="text-xs text-muted-foreground">
-                        Verify Telnet reachability and credentials using saved settings.
+                        {t('devices.form.connection_check_hint')}
                     </p>
                 </div>
                 <Button
@@ -434,7 +435,7 @@
                     onclick={runConnectionTest}
                 >
                     <Wifi class="mr-1.5 size-4" />
-                    {testingConnection ? 'Testing…' : 'Test Connection'}
+                    {testingConnection ? t('devices.form.testing') : t('devices.form.test_connection')}
                 </Button>
             </div>
 
@@ -447,7 +448,7 @@
                     }`}
                     role="status"
                 >
-                    <strong>{testResult.success ? 'Success' : 'Failed'}</strong>
+                    <strong>{testResult.success ? t('common.success') : t('common.failed')}</strong>
                     ({testResult.latency_ms} ms): {testResult.message}
                 </div>
             {/if}
@@ -457,15 +458,15 @@
     <div class="flex items-center justify-end gap-3">
         <Button asChild variant="outline">
             {#snippet children(props)}
-                <Link {...props} href={toUrl(devicesIndex())}>Cancel</Link>
+                <Link {...props} href={toUrl(devicesIndex())}>{t('common.cancel')}</Link>
             {/snippet}
         </Button>
         <Button type="submit" disabled={form.processing}>
             {form.processing
-                ? 'Saving…'
+                ? t('common.saving')
                 : isEdit
-                  ? 'Save Changes'
-                  : 'Create Device'}
+                  ? t('devices.form.save_changes')
+                  : t('devices.form.create_device')}
         </Button>
     </div>
 </form>

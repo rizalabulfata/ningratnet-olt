@@ -3,6 +3,7 @@
     import Moon from '@lucide/svelte/icons/moon';
     import Sun from '@lucide/svelte/icons/sun';
     import type { Component, SvelteComponent } from 'svelte';
+    import { t } from '@/lib/i18n.svelte';
     import { themeState } from '@/lib/theme.svelte';
     import type { Appearance } from '@/types';
 
@@ -12,11 +13,11 @@
         | Component<{ class?: string }>
         | (new (...args: any[]) => SvelteComponent<{ class?: string }>);
 
-    const tabs: { value: Appearance; Icon: IconComponent; label: string }[] = [
-        { value: 'light', Icon: Sun, label: 'Light' },
-        { value: 'dark', Icon: Moon, label: 'Dark' },
-        { value: 'system', Icon: Monitor, label: 'System' },
-    ];
+    const tabs = $derived<{ value: Appearance; Icon: IconComponent; label: string }[]>([
+        { value: 'light', Icon: Sun, label: t('settings.appearance.light') },
+        { value: 'dark', Icon: Moon, label: t('settings.appearance.dark') },
+        { value: 'system', Icon: Monitor, label: t('settings.appearance.system') },
+    ]);
 
     function handleAppearanceChange(value: Appearance) {
         updateAppearance(value);

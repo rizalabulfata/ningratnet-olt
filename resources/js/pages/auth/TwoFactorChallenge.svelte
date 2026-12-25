@@ -9,6 +9,7 @@
         InputOTPGroup,
         InputOTPSlot,
     } from '@/components/ui/input-otp';
+    import { t } from '@/lib/i18n.svelte';
     import { store } from '@/routes/two-factor/login';
     import type { TwoFactorConfigContent } from '@/types';
 
@@ -18,18 +19,16 @@
     const authConfigContent: TwoFactorConfigContent = $derived.by(() => {
         if (showRecoveryInput) {
             return {
-                title: 'Recovery code',
-                description:
-                    'Please confirm access to your account by entering one of your emergency recovery codes.',
-                buttonText: 'login using an authentication code',
+                title: t('auth.two_factor.recovery_title'),
+                description: t('auth.two_factor.recovery_desc'),
+                buttonText: t('auth.two_factor.use_auth_code'),
             };
         }
 
         return {
-            title: 'Authentication code',
-            description:
-                'Enter the authentication code provided by your authenticator application.',
-            buttonText: 'login using a recovery code',
+            title: t('auth.two_factor.code_title'),
+            description: t('auth.two_factor.code_desc'),
+            buttonText: t('auth.two_factor.use_recovery_code'),
         };
     });
 
@@ -47,7 +46,7 @@
     }
 </script>
 
-<AppHead title="Two-factor authentication" />
+<AppHead title={t('auth.two_factor.head')} />
 
 <div class="space-y-6">
     {#if !showRecoveryInput}
@@ -80,10 +79,10 @@
                     <InputError message={errors.code} />
                 </div>
                 <Button type="submit" class="w-full" disabled={processing}
-                    >Continue</Button
+                    >{t('common.continue')}</Button
                 >
                 <div class="text-center text-sm text-muted-foreground">
-                    <span>or you can </span>
+                    <span>{t('auth.two_factor.or_you_can')}</span>
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"
@@ -100,16 +99,16 @@
                 <Input
                     name="recovery_code"
                     type="text"
-                    placeholder="Enter recovery code"
+                    placeholder={t('auth.two_factor.recovery_placeholder')}
                     required
                 />
                 <InputError message={errors.recovery_code} />
                 <Button type="submit" class="w-full" disabled={processing}
-                    >Continue</Button
+                    >{t('common.continue')}</Button
                 >
 
                 <div class="text-center text-sm text-muted-foreground">
-                    <span>or you can </span>
+                    <span>{t('auth.two_factor.or_you_can')}</span>
                     <button
                         type="button"
                         class="text-foreground underline decoration-neutral-300 underline-offset-4 transition-colors duration-300 ease-out hover:decoration-current! dark:decoration-neutral-500"

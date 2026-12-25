@@ -1,7 +1,7 @@
 <script module lang="ts">
     export const layout = {
-        title: 'Forgot password',
-        description: 'Receive a password reset link via Email or registered Telegram',
+        title: 'auth.forgot.title',
+        description: 'auth.forgot.description',
     };
 </script>
 
@@ -14,6 +14,7 @@
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
     import { Spinner } from '@/components/ui/spinner';
+    import { t } from '@/lib/i18n.svelte';
     import { login } from '@/routes';
     import { email } from '@/routes/password';
 
@@ -32,13 +33,13 @@
     });
 
     const buttonLabel = $derived.by(() => {
-        if (channel === 'telegram') return 'Send reset link via Telegram';
-        if (channel === 'email') return 'Email password reset link';
-        return 'Send password reset link';
+        if (channel === 'telegram') return t('auth.forgot.submit_telegram');
+        if (channel === 'email') return t('auth.forgot.submit_email');
+        return t('auth.forgot.submit_both');
     });
 </script>
 
-<AppHead title="Forgot password" />
+<AppHead title={t('auth.forgot.title')} />
 
 {#if status}
     <div
@@ -55,7 +56,7 @@
 
             <div class="space-y-4">
                 <div class="grid gap-2">
-                    <Label for="email">Account Email address</Label>
+                    <Label for="email">{t('auth.forgot.account_email')}</Label>
                     <Input
                         id="email"
                         type="email"
@@ -69,12 +70,12 @@
 
                 {#if resetChannels === 'both'}
                     <div class="grid gap-2">
-                        <Label>Delivery Channel</Label>
+                        <Label>{t('auth.forgot.channel')}</Label>
                         <div class="grid grid-cols-3 gap-2">
                             {#each [
-                                { value: 'both', label: 'Both' },
-                                { value: 'telegram', label: 'Telegram' },
-                                { value: 'email', label: 'Email' },
+                                { value: 'both', label: t('auth.forgot.channel.both') },
+                                { value: 'telegram', label: t('auth.forgot.channel.telegram') },
+                                { value: 'email', label: t('auth.forgot.channel.email') },
                             ] as opt (opt.value)}
                                 <button
                                     type="button"
@@ -98,8 +99,7 @@
 
                 {#if channel !== 'email'}
                     <p class="text-xs text-muted-foreground">
-                        Telegram delivery sends the reset link to the Telegram
-                        account linked to your panel user.
+                        {t('auth.forgot.telegram_hint')}
                     </p>
                 {/if}
             </div>
@@ -119,7 +119,7 @@
     </Form>
 
     <div class="space-x-1 text-center text-sm text-muted-foreground">
-        <span>Or, return to</span>
-        <TextLink href={login()}>log in</TextLink>
+        <span>{t('auth.forgot.return_prefix')}</span>
+        <TextLink href={login()}>{t('auth.forgot.return_link')}</TextLink>
     </div>
 </div>

@@ -4,7 +4,7 @@
     export const layout = {
         breadcrumbs: [
             {
-                title: 'Devices',
+                title: 'nav.devices',
                 href: devicesIndex(),
             },
         ],
@@ -31,6 +31,7 @@
     } from '@/components/ui/dialog';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
+    import { t } from '@/lib/i18n.svelte';
     import type { ColumnDef, PaginatedMeta, SortDirection } from '@/lib/table';
     import { buildTableQuery, hasActiveFilters } from '@/lib/table';
     import { notify } from '@/lib/toast';
@@ -128,16 +129,16 @@
         typeFilter = queryFilters.type ?? '';
     });
 
-    const columns: ColumnDef[] = [
+    const columns = $derived<ColumnDef[]>([
         { key: 'select', label: '' },
-        { key: 'name', label: 'Device', sortable: true },
-        { key: 'host', label: 'Host', sortable: true },
-        { key: 'type', label: 'Type', sortable: true },
-        { key: 'vendor', label: 'Vendor', sortable: true },
-        { key: 'group', label: 'Group' },
-        { key: 'status', label: 'Status', sortable: true },
-        { key: 'last_seen_at', label: 'Last Seen', sortable: true },
-    ];
+        { key: 'name', label: t('devices.col.device'), sortable: true },
+        { key: 'host', label: t('devices.col.host'), sortable: true },
+        { key: 'type', label: t('devices.col.type'), sortable: true },
+        { key: 'vendor', label: t('devices.col.vendor'), sortable: true },
+        { key: 'group', label: t('devices.col.group') },
+        { key: 'status', label: t('devices.col.status'), sortable: true },
+        { key: 'last_seen_at', label: t('devices.col.last_seen'), sortable: true },
+    ]);
 
     function navigate(next: {
         search?: string;
@@ -166,7 +167,7 @@
                 loading = false;
             },
             onError: () => {
-                notify.error('Failed to load devices.');
+                notify.error(t('devices.toast.load_failed'));
             },
         });
     }
@@ -201,11 +202,13 @@
                 onSuccess: () => {
                     selectedIds = [];
                     notify.success(
-                        isActive ? 'Devices activated.' : 'Devices deactivated.',
+                        isActive
+                            ? t('devices.toast.activated')
+                            : t('devices.toast.deactivated'),
                     );
                 },
                 onError: () => {
-                    notify.error('Failed to update device status.');
+                    notify.error(t('devices.toast.status_failed'));
                 },
             },
         );
@@ -223,9 +226,9 @@
                 preserveScroll: true,
                 onSuccess: () => {
                     newGroupName = '';
-                    notify.success('Group created.');
+                    notify.success(t('devices.toast.group_created'));
                 },
-                onError: () => notify.error('Failed to create group.'),
+                onError: () => notify.error(t('devices.toast.group_failed')),
             },
         );
     }
@@ -233,7 +236,7 @@
     function deleteGroup(id: number) {
         router.delete(toUrl(deviceGroupsDestroy(id)), {
             preserveScroll: true,
-            onSuccess: () => notify.success('Group deleted.'),
+            onSuccess: () => notify.success(t('devices.toast.group_deleted')),
         });
     }
 
@@ -256,7 +259,7 @@
             if (res.ok) {
                 previewData = await res.json();
             } else {
-                notify.error('Failed to preview CSV.');
+                notify.error(t('devices.toast.csv_preview_failed'));
             }
         } finally {
             previewLoading = false;
@@ -272,9 +275,9 @@
                 onSuccess: () => {
                     importOpen = false;
                     previewData = null;
-                    notify.success('Devices imported.');
+                    notify.success(t('devices.toast.imported'));
                 },
-                onError: () => notify.error('Fix CSV errors before importing.'),
+                onError: () => notify.error(t('devices.toast.csv_fix_errors')),
             },
         );
     }
@@ -292,12 +295,12 @@
     );
 </script>
 
-<AppHead title="Devices" />
+<AppHead title={t('devices.title')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Devices"
-        description="Manage OLTs and switches connected to the Telegram bot."
+        title={t('devices.title')}
+        description={t('devices.description')}
     >
         {#snippet actions()}
             {#if can?.devices.update && selectedIds.length > 0}
@@ -307,7 +310,7 @@
                     size="sm"
                     onclick={() => submitBulkStatus(true)}
                 >
-                    Activate ({selectedIds.length})
+                    {t('devices.activate', { count: selectedIds.length })}
                 </Button>
                 <Button
                     type="button"
@@ -315,7 +318,7 @@
                     size="sm"
                     onclick={() => submitBulkStatus(false)}
                 >
-                    Deactivate ({selectedIds.length})
+                    {t('devices.deactivate', { count: selectedIds.length })}
                 </Button>
             {/if}
             {#if can?.devices.create}
@@ -326,7 +329,7 @@
                     onclick={() => (groupsOpen = true)}
                 >
                     <FolderPlus class="mr-1.5 size-4" />
-                    Groups
+                    {t('devices.groups')}
                 </Button>
                 <Button
                     type="button"
@@ -335,13 +338,13 @@
                     onclick={() => (importOpen = true)}
                 >
                     <Upload class="mr-1.5 size-4" />
-                    Import CSV
+                    {t('devices.import_csv')}
                 </Button>
                 <Button asChild size="sm">
                     {#snippet children(props)}
                         <Link {...props} href={`${toUrl(devicesRoute())}/create`}>
                             <Plus class="mr-1.5 size-4" />
-                            Add Device
+                            {t('devices.add_device')}
                         </Link>
                     {/snippet}
                 </Button>
@@ -363,9 +366,9 @@
         direction={queryFilters.direction}
         {loading}
         hasFilters={activeFilters}
-        searchPlaceholder="Search name, host, or vendor…"
-        emptyTitle="No devices found"
-        emptyDescription="Add an OLT or switch, or adjust your active filters."
+        searchPlaceholder={t('devices.search_placeholder')}
+        emptyTitle={t('devices.empty_title')}
+        emptyDescription={t('devices.empty_desc')}
         onQueryChange={navigate}
         onResetFilters={resetFilters}
     >
@@ -374,9 +377,9 @@
                 bind:value={statusFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by status"
+                aria-label={t('devices.filter.status')}
             >
-                <option value="">All Statuses</option>
+                <option value="">{t('devices.filter.all_statuses')}</option>
                 {#each statuses as s (s.value)}
                     <option value={s.value}>{s.label}</option>
                 {/each}
@@ -386,11 +389,11 @@
                 bind:value={typeFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by type"
+                aria-label={t('devices.filter.type')}
             >
-                <option value="">All Types</option>
-                {#each types as t (t.value)}
-                    <option value={t.value}>{t.label}</option>
+                <option value="">{t('devices.filter.all_types')}</option>
+                {#each types as typ (typ.value)}
+                    <option value={typ.value}>{typ.label}</option>
                 {/each}
             </select>
 
@@ -398,9 +401,9 @@
                 bind:value={vendorFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by vendor"
+                aria-label={t('devices.filter.vendor')}
             >
-                <option value="">All Vendors</option>
+                <option value="">{t('devices.filter.all_vendors')}</option>
                 {#each vendors as v (v)}
                     <option value={v}>{v}</option>
                 {/each}
@@ -410,9 +413,9 @@
                 bind:value={groupFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by group"
+                aria-label={t('devices.filter.group')}
             >
-                <option value="">All Groups</option>
+                <option value="">{t('devices.filter.all_groups')}</option>
                 {#each groups as g (g.id)}
                     <option value={String(g.id)}>{g.name}</option>
                 {/each}
@@ -426,7 +429,7 @@
                         checked={selectedIds.includes(device.id)}
                         onCheckedChange={(checked) =>
                             toggleSelect(device.id, Boolean(checked))}
-                        aria-label={`Select ${device.name}`}
+                        aria-label={t('devices.select_device', { name: device.name })}
                     />
                 {/if}
             </td>
@@ -438,7 +441,7 @@
                     {device.name}
                 </Link>
                 {#if !device.is_active}
-                    <span class="ml-1.5 text-xs text-muted-foreground">(Inactive)</span>
+                    <span class="ml-1.5 text-xs text-muted-foreground">{t('devices.inactive_badge')}</span>
                 {/if}
             </td>
             <td class="px-4 py-3 font-mono text-xs text-muted-foreground">
@@ -453,7 +456,7 @@
             <td class="px-4 py-3 text-xs text-muted-foreground">
                 {device.last_seen_at
                     ? new Date(device.last_seen_at).toLocaleString()
-                    : 'Never'}
+                    : t('common.never')}
             </td>
         {/snippet}
     </DataTable>
@@ -462,25 +465,25 @@
 <Dialog bind:open={groupsOpen}>
     <DialogContent class="sm:max-w-md">
         <div class="flex flex-col gap-1.5">
-            <DialogTitle>Device Groups</DialogTitle>
+            <DialogTitle>{t('devices.groups_modal.title')}</DialogTitle>
             <DialogDescription>
-                Organize devices by POP or region for scoped Telegram access.
+                {t('devices.groups_modal.desc')}
             </DialogDescription>
         </div>
 
         <form onsubmit={createGroup} class="mt-2 flex gap-2">
             <Input
                 bind:value={newGroupName}
-                placeholder="New group name"
-                aria-label="New group name"
+                placeholder={t('devices.groups_modal.placeholder')}
+                aria-label={t('devices.groups_modal.placeholder')}
             />
-            <Button type="submit" size="sm">Add</Button>
+            <Button type="submit" size="sm">{t('common.add')}</Button>
         </form>
 
         <div class="mt-3 max-h-60 divide-y divide-border overflow-y-auto">
             {#if groups.length === 0}
                 <p class="py-4 text-center text-sm text-muted-foreground">
-                    No groups yet.
+                    {t('devices.groups_modal.empty')}
                 </p>
             {:else}
                 {#each groups as g (g.id)}
@@ -492,7 +495,7 @@
                                 variant="ghost"
                                 size="sm"
                                 onclick={() => deleteGroup(g.id)}
-                                aria-label={`Delete ${g.name}`}
+                                aria-label={t('devices.groups_modal.delete_aria', { name: g.name })}
                             >
                                 <Trash2 class="size-4 text-destructive" />
                             </Button>
@@ -507,14 +510,14 @@
 <Dialog bind:open={importOpen}>
     <DialogContent class="sm:max-w-2xl">
         <div class="flex flex-col gap-1.5">
-            <DialogTitle>Import Devices from CSV</DialogTitle>
+            <DialogTitle>{t('devices.import_modal.title')}</DialogTitle>
             <DialogDescription>
-                Paste CSV rows and preview validation before committing.
+                {t('devices.import_modal.desc')}
             </DialogDescription>
         </div>
 
         <div class="grid gap-3">
-            <Label for="csv-import-input">CSV Content</Label>
+            <Label for="csv-import-input">{t('devices.import_modal.label')}</Label>
             <textarea
                 id="csv-import-input"
                 bind:value={csvText}
@@ -530,11 +533,11 @@
                     disabled={previewLoading}
                     onclick={previewCsv}
                 >
-                    {previewLoading ? 'Validating…' : 'Preview'}
+                    {previewLoading ? t('devices.import_modal.validating') : t('devices.import_modal.preview')}
                 </Button>
                 {#if previewData && previewData.errors.length === 0 && previewData.valid_count > 0}
                     <Button type="button" size="sm" onclick={commitCsv}>
-                        Import {previewData.valid_count} Device(s)
+                        {t('devices.import_modal.commit', { count: previewData.valid_count })}
                     </Button>
                 {/if}
             </div>
@@ -543,9 +546,9 @@
                 <div class="max-h-52 overflow-y-auto rounded-md border border-border p-2 text-xs">
                     {#each previewData.rows as r (r.row)}
                         <div class="flex items-center justify-between border-b border-border py-1.5 last:border-0">
-                            <span>Row {r.row}: {r.name} ({r.host}:{r.port})</span>
+                            <span>{t('devices.import_modal.row', { row: r.row, name: r.name, host: r.host, port: r.port })}</span>
                             {#if r.valid}
-                                <StatusBadge status="success" label="Valid" />
+                                <StatusBadge status="success" label={t('common.valid')} />
                             {:else}
                                 <span class="text-destructive">{r.errors.join(', ')}</span>
                             {/if}

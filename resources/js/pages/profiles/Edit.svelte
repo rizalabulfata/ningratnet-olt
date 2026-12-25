@@ -3,8 +3,8 @@
 
     export const layout = {
         breadcrumbs: [
-            { title: 'Command Profiles', href: profilesIndex() },
-            { title: 'Edit Profile', href: profilesIndex() },
+            { title: 'nav.command_profiles', href: profilesIndex() },
+            { title: 'profiles.edit.breadcrumb', href: profilesIndex() },
         ],
     };
 </script>
@@ -19,6 +19,7 @@
     import { Checkbox } from '@/components/ui/checkbox';
     import { Input } from '@/components/ui/input';
     import { Label } from '@/components/ui/label';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -76,8 +77,8 @@
             {},
             {
                 preserveScroll: true,
-                onSuccess: () => notify.success('Profile rolled back.'),
-                onError: () => notify.error('Failed to rollback profile.'),
+                onSuccess: () => notify.success(t('profiles.toast.rolled_back')),
+                onError: () => notify.error(t('profiles.toast.rollback_failed')),
             },
         );
     }
@@ -120,7 +121,7 @@
         try {
             parserObj = JSON.parse(testParserJson) as Record<string, unknown>;
         } catch {
-            notify.error('Parser JSON is invalid.');
+            notify.error(t('profiles.toast.parser_invalid_json'));
 
             return;
         }
@@ -185,7 +186,7 @@
                 unknown
             >;
         } catch {
-            notify.error('Parser config must be valid JSON.');
+            notify.error(t('profiles.toast.parser_config_invalid'));
 
             return;
         }
@@ -208,9 +209,9 @@
                 preserveScroll: true,
                 onSuccess: () => {
                     editingKey = null;
-                    notify.success('Action saved.');
+                    notify.success(t('profiles.toast.action_saved'));
                 },
-                onError: () => notify.error('Invalid action configuration.'),
+                onError: () => notify.error(t('profiles.toast.action_invalid')),
             },
         );
     }
@@ -224,28 +225,28 @@
                     if (editingKey === actionKey) {
                         editingKey = null;
                     }
-                    notify.success('Reverted to inherited action.');
+                    notify.success(t('profiles.toast.action_reverted'));
                 },
             },
         );
     }
 </script>
 
-<AppHead title={`Edit ${profile.name}`} />
+<AppHead title={t('profiles.edit.title', { name: profile.name })} />
 
 <div class="flex flex-1 flex-col gap-8 p-4 md:p-6">
     <PageHeader
-        title={`Edit ${profile.name}`}
-        description="Update login prompts, timeouts, inheritance, and per-action commands."
+        title={t('profiles.edit.title', { name: profile.name })}
+        description={t('profiles.edit.desc')}
     />
 
     <ProfileForm {profile} {parents} />
 
     <section class="max-w-3xl space-y-4">
         <div>
-            <h2 class="text-lg font-semibold">Profile Actions</h2>
+            <h2 class="text-lg font-semibold">{t('profiles.actions.title')}</h2>
             <p class="text-xs text-muted-foreground">
-                Override individual actions or inherit them from the parent profile.
+                {t('profiles.actions.desc')}
             </p>
         </div>
 
@@ -260,15 +261,15 @@
                             </code>
                             {#if entry.is_overridden}
                                 <Badge variant="default" class="text-[11px]">
-                                    Overridden
+                                    {t('profiles.actions.overridden')}
                                 </Badge>
                             {:else if entry.has_inherited}
                                 <Badge variant="outline" class="text-[11px] text-muted-foreground">
-                                    Inherited
+                                    {t('profiles.actions.inherited')}
                                 </Badge>
                             {:else}
                                 <Badge variant="outline" class="text-[11px] text-muted-foreground">
-                                    Unconfigured
+                                    {t('profiles.actions.unconfigured')}
                                 </Badge>
                             {/if}
                         </div>
@@ -282,7 +283,7 @@
                                     onclick={() => revertAction(entry.action_key)}
                                 >
                                     <RotateCcw class="mr-1 size-3.5" />
-                                    Revert
+                                    {t('profiles.actions.revert')}
                                 </Button>
                             {/if}
                             <Button
@@ -291,7 +292,9 @@
                                 size="sm"
                                 onclick={() => openActionEditor(entry)}
                             >
-                                {entry.is_overridden ? 'Edit' : 'Override'}
+                                {entry.is_overridden
+                                    ? t('common.edit')
+                                    : t('profiles.actions.override')}
                             </Button>
                         </div>
                     </div>
@@ -301,7 +304,7 @@
                             <div class="grid gap-1.5">
                                 <div class="flex items-center justify-between">
                                     <Label for={`cmd-${entry.action_key}`}>
-                                        Commands (one per line)
+                                        {t('profiles.actions.commands_label')}
                                     </Label>
                                     <div class="flex gap-1">
                                         {#each variableChips as chip (chip)}
@@ -326,7 +329,7 @@
                             <div class="grid gap-4 sm:grid-cols-3">
                                 <div class="grid gap-1.5">
                                     <Label for={`parser-${entry.action_key}`}>
-                                        Parser Type
+                                        {t('profiles.actions.parser_type')}
                                     </Label>
                                     <select
                                         id={`parser-${entry.action_key}`}
@@ -341,7 +344,7 @@
 
                                 <div class="grid gap-1.5">
                                     <Label for={`ttl-${entry.action_key}`}>
-                                        Cache TTL (s)
+                                        {t('profiles.actions.cache_ttl')}
                                     </Label>
                                     <Input
                                         id={`ttl-${entry.action_key}`}
@@ -360,14 +363,14 @@
                                             (isWrite = Boolean(v))}
                                     />
                                     <Label for={`write-${entry.action_key}`}>
-                                        Write action
+                                        {t('profiles.actions.write_action')}
                                     </Label>
                                 </div>
                             </div>
 
                             <div class="grid gap-1.5">
                                 <Label for={`cfg-${entry.action_key}`}>
-                                    Parser Config (JSON)
+                                    {t('profiles.actions.parser_config')}
                                 </Label>
                                 <textarea
                                     id={`cfg-${entry.action_key}`}
@@ -384,10 +387,10 @@
                                     size="sm"
                                     onclick={() => (editingKey = null)}
                                 >
-                                    Cancel
+                                    {t('common.cancel')}
                                 </Button>
                                 <Button type="button" size="sm" onclick={saveAction}>
-                                    Save Action
+                                    {t('profiles.actions.save_action')}
                                 </Button>
                             </div>
                         </div>
@@ -399,16 +402,16 @@
 
     <section class="max-w-3xl space-y-4">
         <div>
-            <h2 class="text-lg font-semibold">Parser Tester</h2>
+            <h2 class="text-lg font-semibold">{t('profiles.tester.title')}</h2>
             <p class="text-xs text-muted-foreground">
-                Paste raw CLI output and test parser extraction and DTO mapping.
+                {t('profiles.tester.desc')}
             </p>
         </div>
 
         <div class="grid gap-4 rounded-xl border border-border bg-card p-6">
             <div class="grid gap-4 sm:grid-cols-2">
                 <div class="grid gap-1.5">
-                    <Label for="tester-action">Action Key</Label>
+                    <Label for="tester-action">{t('profiles.tester.action_key')}</Label>
                     <select
                         id="tester-action"
                         bind:value={testActionKey}
@@ -422,18 +425,18 @@
             </div>
 
             <div class="grid gap-1.5">
-                <Label for="tester-raw">Raw CLI Output</Label>
+                <Label for="tester-raw">{t('profiles.tester.raw_output')}</Label>
                 <textarea
                     id="tester-raw"
                     bind:value={testRawOutput}
                     rows={5}
-                    placeholder="Paste sample Telnet output here…"
+                    placeholder={t('profiles.tester.raw_placeholder')}
                     class="w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
                 ></textarea>
             </div>
 
             <div class="grid gap-1.5">
-                <Label for="tester-parser">Parser JSON</Label>
+                <Label for="tester-parser">{t('profiles.tester.parser_json')}</Label>
                 <textarea
                     id="tester-parser"
                     bind:value={testParserJson}
@@ -449,7 +452,7 @@
                     disabled={testRunning}
                     onclick={runParserTest}
                 >
-                    {testRunning ? 'Running…' : 'Run Parser Test'}
+                    {testRunning ? t('profiles.tester.running') : t('profiles.tester.run')}
                 </Button>
             </div>
 
@@ -464,11 +467,13 @@
                     <div class="grid gap-3 rounded-md border border-border bg-muted/30 p-3 text-xs">
                         {#if testResult.unmatched_fields && testResult.unmatched_fields.length > 0}
                             <div class="text-amber-600 dark:text-amber-400">
-                                Unmatched fields: {testResult.unmatched_fields.join(', ')}
+                                {t('profiles.tester.unmatched', {
+                                    fields: testResult.unmatched_fields.join(', '),
+                                })}
                             </div>
                         {/if}
                         <div>
-                            <div class="mb-1 font-medium">Mapped DTO</div>
+                            <div class="mb-1 font-medium">{t('profiles.tester.mapped_dto')}</div>
                             <pre class="overflow-x-auto rounded bg-background p-2">{JSON.stringify(testResult.dto, null, 2)}</pre>
                         </div>
                     </div>
@@ -479,23 +484,23 @@
 
     <section class="max-w-3xl space-y-4">
         <div>
-            <h2 class="text-lg font-semibold">Version History</h2>
+            <h2 class="text-lg font-semibold">{t('profiles.versions.title')}</h2>
             <p class="text-xs text-muted-foreground">
-                Every save creates an immutable snapshot. Roll back to restore any prior version.
+                {t('profiles.versions.desc')}
             </p>
         </div>
 
         <div class="divide-y divide-border rounded-xl border border-border bg-card">
             {#if versions.length === 0}
-                <p class="p-4 text-sm text-muted-foreground">No versions recorded yet.</p>
+                <p class="p-4 text-sm text-muted-foreground">{t('profiles.versions.empty')}</p>
             {:else}
                 {#each versions as v (v.id)}
                     <div class="p-4">
                         <div class="flex items-center justify-between gap-2">
                             <div>
-                                <span class="font-medium text-sm">Version {v.version}</span>
+                                <span class="font-medium text-sm">{t('profiles.versions.version', { version: v.version })}</span>
                                 <span class="ml-2 text-xs text-muted-foreground">
-                                    {v.author ? `by ${v.author}` : ''}
+                                    {v.author ? t('profiles.versions.by_author', { author: v.author }) : ''}
                                     {v.created_at
                                         ? ` • ${new Date(v.created_at).toLocaleString()}`
                                         : ''}
@@ -510,7 +515,9 @@
                                         (expandedVersionId =
                                             expandedVersionId === v.id ? null : v.id)}
                                 >
-                                    {expandedVersionId === v.id ? 'Hide' : 'Snapshot'}
+                                    {expandedVersionId === v.id
+                                        ? t('common.hide')
+                                        : t('profiles.versions.snapshot')}
                                 </Button>
                                 <Button
                                     type="button"
@@ -518,7 +525,7 @@
                                     size="sm"
                                     onclick={() => rollbackTo(v.id)}
                                 >
-                                    Rollback
+                                    {t('profiles.versions.rollback')}
                                 </Button>
                             </div>
                         </div>

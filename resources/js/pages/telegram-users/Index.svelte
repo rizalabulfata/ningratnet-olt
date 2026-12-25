@@ -4,7 +4,7 @@
     export const layout = {
         breadcrumbs: [
             {
-                title: 'Telegram Users',
+                title: 'nav.telegram_users',
                 href: telegramUsersIndex(),
             },
         ],
@@ -23,6 +23,7 @@
     import PageHeader from '@/components/PageHeader.svelte';
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Button } from '@/components/ui/button';
+    import { t } from '@/lib/i18n.svelte';
     import type { ColumnDef, PaginatedMeta } from '@/lib/table';
     import { buildTableQuery, hasActiveFilters } from '@/lib/table';
     import { notify } from '@/lib/toast';
@@ -68,15 +69,15 @@
         roleFilter = queryFilters.role ?? '';
     });
 
-    const columns: ColumnDef[] = [
-        { key: 'name', label: 'User' },
-        { key: 'telegram_id', label: 'Telegram ID' },
-        { key: 'role', label: 'Role' },
-        { key: 'status', label: 'Status' },
-        { key: 'scope', label: 'Scope' },
-        { key: 'last_seen_at', label: 'Last Seen' },
+    const columns = $derived<ColumnDef[]>([
+        { key: 'name', label: t('telegram_users.col.user') },
+        { key: 'telegram_id', label: t('telegram_users.col.telegram_id') },
+        { key: 'role', label: t('telegram_users.col.role') },
+        { key: 'status', label: t('telegram_users.col.status') },
+        { key: 'scope', label: t('telegram_users.col.scope') },
+        { key: 'last_seen_at', label: t('telegram_users.col.last_seen') },
         { key: 'ops', label: '', class: 'text-right' },
-    ];
+    ]);
 
     function navigate(next: { search?: string; page?: number }) {
         loading = true;
@@ -96,24 +97,32 @@
     }
 
     function moderate(userId: number, action: 'approve' | 'reject' | 'block' | 'unblock') {
+        const toastKeys = {
+            approve: 'telegram_users.toast.approved',
+            reject: 'telegram_users.toast.rejected',
+            block: 'telegram_users.toast.blocked',
+            unblock: 'telegram_users.toast.unblocked',
+        } as const;
+
         router.post(
             toUrl(usersModerate(userId)),
             { action },
             {
                 preserveScroll: true,
-                onSuccess: () => notify.success(`User ${action}ed.`),
-                onError: () => notify.error('Moderation action failed.'),
+                onSuccess: () => notify.success(t(toastKeys[action])),
+                onError: () =>
+                    notify.error(t('telegram_users.toast.moderate_failed')),
             },
         );
     }
 </script>
 
-<AppHead title="Telegram Users" />
+<AppHead title={t('telegram_users.title')} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title="Telegram Users"
-        description="Approve bot users and manage their roles and device scopes."
+        title={t('telegram_users.title')}
+        description={t('telegram_users.description')}
     />
 
     <DataTable
@@ -131,9 +140,9 @@
             search,
             filters: { status: statusFilter, role: roleFilter },
         })}
-        searchPlaceholder="Search name, @username, or ID…"
-        emptyTitle="No Telegram users found"
-        emptyDescription="Users appear here automatically when they message the bot."
+        searchPlaceholder={t('telegram_users.search_placeholder')}
+        emptyTitle={t('telegram_users.empty_title')}
+        emptyDescription={t('telegram_users.empty_desc')}
         onQueryChange={navigate}
         onResetFilters={() => {
             search = '';
@@ -147,9 +156,9 @@
                 bind:value={statusFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by status"
+                aria-label={t('telegram_users.filter.status')}
             >
-                <option value="">All Statuses</option>
+                <option value="">{t('telegram_users.filter.all_statuses')}</option>
                 {#each statuses as s (s.value)}
                     <option value={s.value}>{s.label}</option>
                 {/each}
@@ -159,9 +168,9 @@
                 bind:value={roleFilter}
                 onchange={() => navigate({ page: 1 })}
                 class="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                aria-label="Filter by role"
+                aria-label={t('telegram_users.filter.role')}
             >
-                <option value="">All Roles</option>
+                <option value="">{t('telegram_users.filter.all_roles')}</option>
                 {#each roles as r (r.value)}
                     <option value={r.value}>{r.label}</option>
                 {/each}
@@ -172,7 +181,7 @@
             <td class="px-4 py-3">
                 <div class="font-medium">{user.name}</div>
                 <div class="text-xs text-muted-foreground">
-                    {user.username ? `@${user.username}` : 'No username'}
+                    {user.username ? `@${user.username}` : t('telegram_users.no_username')}
                 </div>
             </td>
             <td class="px-4 py-3 font-mono text-xs">{user.telegram_id}</td>
@@ -181,12 +190,15 @@
                 <StatusBadge status={user.status} />
             </td>
             <td class="px-4 py-3 text-xs text-muted-foreground">
-                {user.devices_count} device(s), {user.device_groups_count} group(s)
+                {t('telegram_users.scope_summary', {
+                    devices: user.devices_count,
+                    groups: user.device_groups_count,
+                })}
             </td>
             <td class="px-4 py-3 text-xs text-muted-foreground">
                 {user.last_seen_at
                     ? new Date(user.last_seen_at).toLocaleString()
-                    : 'Never'}
+                    : t('common.never')}
             </td>
             <td class="px-4 py-3 text-right">
                 <div class="inline-flex items-center gap-1">
@@ -199,7 +211,7 @@
                                 onclick={() => moderate(user.id, 'approve')}
                             >
                                 <Check class="mr-1 size-3.5 text-emerald-600" />
-                                Approve
+                                {t('telegram_users.approve')}
                             </Button>
                             <Button
                                 type="button"
@@ -208,7 +220,7 @@
                                 onclick={() => moderate(user.id, 'reject')}
                             >
                                 <X class="mr-1 size-3.5 text-destructive" />
-                                Reject
+                                {t('telegram_users.reject')}
                             </Button>
                         {:else if user.status === 'active'}
                             <Button
@@ -218,7 +230,7 @@
                                 onclick={() => moderate(user.id, 'block')}
                             >
                                 <Ban class="mr-1 size-3.5 text-destructive" />
-                                Block
+                                {t('telegram_users.block')}
                             </Button>
                         {:else}
                             <Button
@@ -228,7 +240,7 @@
                                 onclick={() => moderate(user.id, 'unblock')}
                             >
                                 <ShieldCheck class="mr-1 size-3.5" />
-                                Unblock
+                                {t('telegram_users.unblock')}
                             </Button>
                         {/if}
                         <Button asChild variant="ghost" size="sm">
@@ -236,7 +248,7 @@
                                 <Link
                                     {...props}
                                     href={`${toUrl(usersIndex())}/${user.id}/edit`}
-                                    aria-label={`Configure ${user.name}`}
+                                    aria-label={t('telegram_users.configure_aria', { name: user.name })}
                                 >
                                     <Settings2 class="size-4" />
                                 </Link>

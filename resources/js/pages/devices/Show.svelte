@@ -3,8 +3,8 @@
 
     export const layout = {
         breadcrumbs: [
-            { title: 'Devices', href: devicesIndex() },
-            { title: 'Details', href: devicesIndex() },
+            { title: 'nav.devices', href: devicesIndex() },
+            { title: 'devices.show.breadcrumb', href: devicesIndex() },
         ],
     };
 </script>
@@ -21,6 +21,7 @@
     import StatusBadge from '@/components/StatusBadge.svelte';
     import { Button } from '@/components/ui/button';
     import { Skeleton } from '@/components/ui/skeleton';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -134,8 +135,8 @@
             {},
             {
                 preserveScroll: true,
-                onSuccess: () => notify.success('Circuit breaker reset.'),
-                onError: () => notify.error('Failed to reset circuit breaker.'),
+                onSuccess: () => notify.success(t('devices.toast.breaker_reset')),
+                onError: () => notify.error(t('devices.toast.breaker_failed')),
                 onFinish: () => {
                     resettingBreaker = false;
                 },
@@ -164,10 +165,10 @@
     function deleteDevice() {
         deleting = true;
         router.delete(toUrl(devicesDestroy(device.id)), {
-            onSuccess: () => notify.success('Device deleted.'),
+            onSuccess: () => notify.success(t('devices.toast.deleted')),
             onError: () => {
                 deleting = false;
-                notify.error('Failed to delete device.');
+                notify.error(t('devices.toast.delete_failed'));
             },
         });
     }
@@ -178,7 +179,7 @@
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
         title={device.name}
-        description={`${device.host}:${device.port} • ${device.vendor ?? 'Unknown vendor'}`}
+        description={`${device.host}:${device.port} • ${device.vendor ?? t('devices.show.unknown_vendor')}`}
     >
         {#snippet actions()}
             <StatusBadge status={device.status} />
@@ -191,7 +192,7 @@
                     onclick={resetDeviceBreaker}
                 >
                     <RotateCcw class="mr-1.5 size-4" />
-                    Reset Breaker
+                    {t('devices.show.reset_breaker')}
                 </Button>
             {/if}
             {#if can?.devices.update}
@@ -199,7 +200,7 @@
                     {#snippet children(props)}
                         <Link {...props} href={toUrl(devicesEdit(device.id))}>
                             <Pencil class="mr-1.5 size-4" />
-                            Edit
+                            {t('common.edit')}
                         </Link>
                     {/snippet}
                 </Button>
@@ -212,7 +213,7 @@
                     onclick={() => (deleteOpen = true)}
                 >
                     <Trash2 class="mr-1.5 size-4" />
-                    Delete
+                    {t('common.delete')}
                 </Button>
             {/if}
         {/snippet}
@@ -222,10 +223,10 @@
         <div class="rounded-xl border border-border bg-card p-5 lg:col-span-2">
             <div class="mb-4 flex items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-base font-medium">Live Device Info</h2>
+                    <h2 class="text-base font-medium">{t('devices.show.live_info')}</h2>
                     {#if liveInfo?.cached}
                         <p class="text-xs text-muted-foreground">
-                            Cached {liveInfo.age_seconds}s ago
+                            {t('devices.show.cached_ago', { seconds: liveInfo.age_seconds })}
                         </p>
                     {/if}
                 </div>
@@ -237,7 +238,7 @@
                     onclick={refreshLiveInfo}
                 >
                     <RefreshCw class={`mr-1.5 size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                    Refresh
+                    {t('common.refresh')}
                 </Button>
             </div>
 
@@ -256,18 +257,18 @@
                         class="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400"
                         role="alert"
                     >
-                        Live info refresh timed out waiting for worker response. Click Refresh to retry.
+                        {t('devices.show.refresh_timeout')}
                     </div>
                 {:else if liveInfo?.refreshing}
                     <div class="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                        Refreshing live info in background…
+                        {t('devices.show.refreshing_bg')}
                     </div>
                 {:else if liveInfo && !liveInfo.success}
                     <div
                         class="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-400"
                         role="alert"
                     >
-                        {liveInfo.error ?? 'Failed to fetch live device info.'}
+                        {liveInfo.error ?? t('devices.show.fetch_failed')}
                     </div>
                 {:else if liveInfo}
                     <dl class="grid gap-3 text-sm sm:grid-cols-2">
@@ -287,27 +288,27 @@
         </div>
 
         <div class="rounded-xl border border-border bg-card p-5">
-            <h2 class="mb-3 text-base font-medium">Configuration</h2>
+            <h2 class="mb-3 text-base font-medium">{t('devices.show.configuration')}</h2>
             <dl class="grid gap-2.5 text-sm">
                 <div class="flex justify-between">
-                    <dt class="text-muted-foreground">Type</dt>
+                    <dt class="text-muted-foreground">{t('common.type')}</dt>
                     <dd class="uppercase">{device.type}</dd>
                 </div>
                 <div class="flex justify-between">
-                    <dt class="text-muted-foreground">Group</dt>
-                    <dd>{device.group?.name ?? 'Ungrouped'}</dd>
+                    <dt class="text-muted-foreground">{t('common.group')}</dt>
+                    <dd>{device.group?.name ?? t('devices.show.ungrouped')}</dd>
                 </div>
                 <div class="flex justify-between">
-                    <dt class="text-muted-foreground">Profile</dt>
-                    <dd>{device.command_profile?.name ?? 'None'}</dd>
+                    <dt class="text-muted-foreground">{t('devices.show.profile')}</dt>
+                    <dd>{device.command_profile?.name ?? t('common.none')}</dd>
                 </div>
                 <div class="flex justify-between">
-                    <dt class="text-muted-foreground">Max Sessions</dt>
+                    <dt class="text-muted-foreground">{t('devices.show.max_sessions')}</dt>
                     <dd>{device.max_sessions}</dd>
                 </div>
                 <div class="flex justify-between">
-                    <dt class="text-muted-foreground">Active</dt>
-                    <dd>{device.is_active ? 'Yes' : 'No'}</dd>
+                    <dt class="text-muted-foreground">{t('devices.show.active')}</dt>
+                    <dd>{device.is_active ? t('common.yes') : t('common.no')}</dd>
                 </div>
             </dl>
         </div>
@@ -315,18 +316,18 @@
 
     <div class="grid gap-6 lg:grid-cols-2">
         <div class="rounded-xl border border-border bg-card p-5">
-            <h2 class="mb-3 text-base font-medium">Recent Command Logs</h2>
+            <h2 class="mb-3 text-base font-medium">{t('devices.show.recent_logs')}</h2>
             {#if recentLogs.length === 0}
-                <p class="text-sm text-muted-foreground">No commands executed yet.</p>
+                <p class="text-sm text-muted-foreground">{t('dashboard.no_commands_executed')}</p>
             {:else}
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="border-b border-border text-muted-foreground">
                             <tr>
-                                <th class="py-2 pr-3">Action</th>
-                                <th class="py-2 pr-3">Status</th>
-                                <th class="py-2 pr-3">Duration</th>
-                                <th class="py-2">Time</th>
+                                <th class="py-2 pr-3">{t('common.action')}</th>
+                                <th class="py-2 pr-3">{t('common.status')}</th>
+                                <th class="py-2 pr-3">{t('common.duration')}</th>
+                                <th class="py-2">{t('common.time')}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-border">
@@ -351,10 +352,10 @@
         </div>
 
         <div class="rounded-xl border border-border bg-card p-5">
-            <h2 class="mb-3 text-base font-medium">Telegram Access Scope</h2>
+            <h2 class="mb-3 text-base font-medium">{t('devices.show.telegram_scope')}</h2>
             {#if scopedUsers.length === 0}
                 <p class="text-sm text-muted-foreground">
-                    No Telegram users currently have access to this device.
+                    {t('devices.show.no_scoped_users')}
                 </p>
             {:else}
                 <ul class="divide-y divide-border text-sm">
@@ -363,7 +364,7 @@
                             <div>
                                 <div class="font-medium">{user.name}</div>
                                 <div class="text-xs text-muted-foreground">
-                                    {user.username ? `@${user.username}` : 'No username'} • {user.role}
+                                    {user.username ? `@${user.username}` : t('devices.show.no_username')} • {user.role}
                                 </div>
                             </div>
                             <StatusBadge status={user.status} />
@@ -377,9 +378,9 @@
 
 <ConfirmDialog
     bind:open={deleteOpen}
-    title={`Delete ${device.name}?`}
-    description="This permanently removes the device and its access scopes."
-    confirmLabel="Delete"
+    title={t('devices.show.delete_title', { name: device.name })}
+    description={t('devices.show.delete_desc')}
+    confirmLabel={t('common.delete')}
     destructive
     loading={deleting}
     onConfirm={deleteDevice}

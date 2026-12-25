@@ -4,6 +4,7 @@
     import FormField from '@/components/FormField.svelte';
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
+    import { t } from '@/lib/i18n.svelte';
     import { notify } from '@/lib/toast';
     import { toUrl } from '@/lib/utils';
     import {
@@ -98,12 +99,14 @@
         if (isEdit && profile) {
             form.transform(transform).put(toUrl(profilesUpdate(profile.id)), {
                 preserveScroll: true,
-                onSuccess: () => notify.success('Profile updated.'),
-                onError: () => notify.error('Please fix the validation errors.'),
+                onSuccess: () => notify.success(t('profiles.toast.updated')),
+                onError: () =>
+                    notify.error(t('profiles.toast.validation_error')),
             });
         } else {
             form.transform(transform).post(toUrl(profilesStore()), {
-                onError: () => notify.error('Please fix the validation errors.'),
+                onError: () =>
+                    notify.error(t('profiles.toast.validation_error')),
             });
         }
     }
@@ -111,16 +114,16 @@
 
 <form onsubmit={submit} class="grid max-w-3xl gap-6">
     <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
-        <FormField label="Profile Name" forId="name" error={form.errors.name} required>
+        <FormField label={t('profiles.form.name')} forId="name" error={form.errors.name} required>
             <Input id="name" bind:value={form.name} placeholder="ZTE C320 Custom" />
         </FormField>
 
-        <FormField label="Vendor" forId="vendor" error={form.errors.vendor}>
+        <FormField label={t('common.vendor')} forId="vendor" error={form.errors.vendor}>
             <Input id="vendor" bind:value={form.vendor} placeholder="ZTE" />
         </FormField>
 
         <FormField
-            label="Parent Profile (Extends)"
+            label={t('profiles.form.parent')}
             forId="extends_id"
             error={form.errors.extends_id}
         >
@@ -129,7 +132,7 @@
                 bind:value={form.extends_id}
                 class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
             >
-                <option value="">None (Standalone)</option>
+                <option value="">{t('profiles.form.standalone')}</option>
                 {#each parents as p (p.id)}
                     <option value={String(p.id)}>
                         {p.name}{p.vendor ? ` (${p.vendor})` : ''}
@@ -140,7 +143,7 @@
 
         <div class="sm:col-span-2">
             <FormField
-                label="Description"
+                label={t('common.description')}
                 forId="description"
                 error={form.errors.description}
             >
@@ -151,14 +154,14 @@
 
     <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
         <div class="sm:col-span-2">
-            <h2 class="text-base font-medium">Telnet Login & Prompts (Regex)</h2>
+            <h2 class="text-base font-medium">{t('profiles.form.login_section')}</h2>
             <p class="text-xs text-muted-foreground">
-                Leave blank to inherit from parent profile or use defaults.
+                {t('profiles.form.login_hint')}
             </p>
         </div>
 
         <FormField
-            label="Username Prompt"
+            label={t('profiles.form.username_prompt')}
             forId="username_prompt"
             error={form.errors['login.username_prompt']}
         >
@@ -171,7 +174,7 @@
         </FormField>
 
         <FormField
-            label="Password Prompt"
+            label={t('profiles.form.password_prompt')}
             forId="password_prompt"
             error={form.errors['login.password_prompt']}
         >
@@ -184,7 +187,7 @@
         </FormField>
 
         <FormField
-            label="CLI Prompt Pattern"
+            label={t('profiles.form.prompt_pattern')}
             forId="prompt_pattern"
             error={form.errors['login.prompt_pattern']}
         >
@@ -197,7 +200,7 @@
         </FormField>
 
         <FormField
-            label="Pager Pattern"
+            label={t('profiles.form.pager_pattern')}
             forId="pager_pattern"
             error={form.errors['login.pager_pattern']}
         >
@@ -210,7 +213,7 @@
         </FormField>
 
         <FormField
-            label="Error Pattern"
+            label={t('profiles.form.error_pattern')}
             forId="error_pattern"
             error={form.errors['login.error_pattern']}
         >
@@ -222,7 +225,7 @@
             />
         </FormField>
 
-        <FormField label="Post-login Commands (one per line)" forId="post_login">
+        <FormField label={t('profiles.form.post_login')} forId="post_login">
             <textarea
                 id="post_login"
                 bind:value={postLoginText}
@@ -235,7 +238,7 @@
 
     <div class="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-3">
         <FormField
-            label="Connect Timeout (s)"
+            label={t('profiles.form.connect_timeout')}
             forId="timeout_connect"
             error={form.errors['timeouts.connect']}
         >
@@ -248,7 +251,7 @@
             />
         </FormField>
         <FormField
-            label="Login Timeout (s)"
+            label={t('profiles.form.login_timeout')}
             forId="timeout_login"
             error={form.errors['timeouts.login']}
         >
@@ -261,7 +264,7 @@
             />
         </FormField>
         <FormField
-            label="Command Timeout (s)"
+            label={t('profiles.form.command_timeout')}
             forId="timeout_command"
             error={form.errors['timeouts.command']}
         >
@@ -278,15 +281,15 @@
     <div class="flex items-center justify-end gap-3">
         <Button asChild variant="outline">
             {#snippet children(props)}
-                <Link {...props} href={toUrl(profilesIndex())}>Cancel</Link>
+                <Link {...props} href={toUrl(profilesIndex())}>{t('common.cancel')}</Link>
             {/snippet}
         </Button>
         <Button type="submit" disabled={form.processing}>
             {form.processing
-                ? 'Saving…'
+                ? t('common.saving')
                 : isEdit
-                  ? 'Save Profile'
-                  : 'Create Profile'}
+                  ? t('profiles.form.save_profile')
+                  : t('profiles.form.create_profile')}
         </Button>
     </div>
 </form>

@@ -3,8 +3,8 @@
 
     export const layout = {
         breadcrumbs: [
-            { title: 'Devices', href: devicesIndex() },
-            { title: 'Edit Device', href: devicesIndex() },
+            { title: 'nav.devices', href: devicesIndex() },
+            { title: 'devices.edit.breadcrumb', href: devicesIndex() },
         ],
     };
 </script>
@@ -12,6 +12,7 @@
 <script lang="ts">
     import AppHead from '@/components/AppHead.svelte';
     import PageHeader from '@/components/PageHeader.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import DeviceForm from './Form.svelte';
     import type { DeviceFormModel } from './Form.svelte';
 
@@ -32,12 +33,12 @@
     } = $props();
 </script>
 
-<AppHead title={`Edit ${device.name}`} />
+<AppHead title={t('devices.edit.title', { name: device.name })} />
 
 <div class="flex flex-1 flex-col gap-6 p-4 md:p-6">
     <PageHeader
-        title={`Edit ${device.name}`}
-        description="Update device connection details, profile, or credentials."
+        title={t('devices.edit.title', { name: device.name })}
+        description={t('devices.edit.desc')}
     />
 
     <DeviceForm {device} {groups} {profiles} {types} {transports} {drivers} />

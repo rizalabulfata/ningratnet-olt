@@ -6,6 +6,7 @@
     import Zap from '@lucide/svelte/icons/zap';
     import type { Snippet } from 'svelte';
     import AppLogoIcon from '@/components/AppLogoIcon.svelte';
+    import { t } from '@/lib/i18n.svelte';
     import { home } from '@/routes';
 
     let {
@@ -63,7 +64,7 @@
                         class="relative inline-flex size-2 rounded-full bg-emerald-400"
                     ></span>
                 </span>
-                OPTICAL NETWORK CONTROL
+                {t('auth.badge')}
             </span>
         </div>
 
@@ -72,17 +73,15 @@
                 <h2
                     class="text-4xl leading-tight font-bold tracking-tight text-white"
                 >
-                    Command your fiber fleet at
+                    {t('auth.hero_title_prefix')}
                     <span
                         class="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent"
                     >
-                        wire speed
+                        {t('auth.hero_title_highlight')}
                     </span>.
                 </h2>
                 <p class="text-sm leading-relaxed text-zinc-400">
-                    Real-time OLT diagnostics, optical power telemetry, automated
-                    ONU inventory sync, and instant Telegram field operations in
-                    one unified console.
+                    {t('auth.hero_description')}
                 </p>
             </div>
 
@@ -93,10 +92,10 @@
                     <Zap class="mt-0.5 size-4 shrink-0 text-emerald-400" />
                     <div>
                         <p class="text-xs font-semibold text-zinc-100">
-                            Resilient Engine
+                            {t('auth.feature.engine.title')}
                         </p>
                         <p class="mt-0.5 text-[11px] text-zinc-400">
-                            Session pooling, learned prompts &amp; circuit breakers
+                            {t('auth.feature.engine.desc')}
                         </p>
                     </div>
                 </div>
@@ -106,10 +105,10 @@
                     <Bot class="mt-0.5 size-4 shrink-0 text-cyan-400" />
                     <div>
                         <p class="text-xs font-semibold text-zinc-100">
-                            Field Telegram Ops
+                            {t('auth.feature.telegram.title')}
                         </p>
                         <p class="mt-0.5 text-[11px] text-zinc-400">
-                            Role-gated /cek, /onustatus &amp; ONU restarts
+                            {t('auth.feature.telegram.desc')}
                         </p>
                     </div>
                 </div>
@@ -119,10 +118,10 @@
                     <Activity class="mt-0.5 size-4 shrink-0 text-teal-400" />
                     <div>
                         <p class="text-xs font-semibold text-zinc-100">
-                            Live Health Telemetry
+                            {t('auth.feature.telemetry.title')}
                         </p>
                         <p class="mt-0.5 text-[11px] text-zinc-400">
-                            p50/p95 latency, Rx thresholds &amp; sync freshness
+                            {t('auth.feature.telemetry.desc')}
                         </p>
                     </div>
                 </div>
@@ -132,10 +131,10 @@
                     <ShieldCheck class="mt-0.5 size-4 shrink-0 text-emerald-400" />
                     <div>
                         <p class="text-xs font-semibold text-zinc-100">
-                            Policy-Driven Access
+                            {t('auth.feature.access.title')}
                         </p>
                         <p class="mt-0.5 text-[11px] text-zinc-400">
-                            Granular panel &amp; Telegram command permissions
+                            {t('auth.feature.access.desc')}
                         </p>
                     </div>
                 </div>
@@ -143,7 +142,7 @@
         </div>
 
         <div class="relative z-10 flex items-center justify-between text-xs text-zinc-500">
-            <span>NingratNet Infrastructure</span>
+            <span>{t('auth.footer.infra')}</span>
             <span class="font-mono">GPON / EPON</span>
         </div>
     </div>
@@ -168,8 +167,8 @@
                 class="rounded-2xl border border-border/80 bg-card p-6 shadow-xl shadow-black/5 sm:p-8 dark:shadow-black/30"
             >
                 <div class="mb-6 space-y-1.5 text-center sm:text-left">
-                    <h1 class="text-2xl font-bold tracking-tight">{title}</h1>
-                    <p class="text-sm text-muted-foreground">{description}</p>
+                    <h1 class="text-2xl font-bold tracking-tight">{t(title)}</h1>
+                    <p class="text-sm text-muted-foreground">{t(description)}</p>
                 </div>
 
                 {@render children?.()}

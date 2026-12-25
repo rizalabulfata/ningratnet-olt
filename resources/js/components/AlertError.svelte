@@ -1,10 +1,11 @@
 <script lang="ts">
     import CircleAlert from '@lucide/svelte/icons/circle-alert';
     import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+    import { t } from '@/lib/i18n.svelte';
 
     let {
         errors = [],
-        title = 'Something went wrong.',
+        title,
     }: {
         errors: string[];
         title?: string;
@@ -15,7 +16,7 @@
 
 <Alert variant="destructive">
     <CircleAlert class="size-4" />
-    <AlertTitle>{title}</AlertTitle>
+    <AlertTitle>{title ?? t('common.something_went_wrong')}</AlertTitle>
     <AlertDescription>
         <ul class="list-inside list-disc text-sm">
             {#each uniqueErrors as error (error)}
