@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Link } from '@inertiajs/svelte';
+    import { Link, page } from '@inertiajs/svelte';
     import type { Snippet } from 'svelte';
     import Heading from '@/components/Heading.svelte';
     import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@
     import { edit as editAppearance } from '@/routes/appearance';
     import { edit as editProfile } from '@/routes/profile';
     import { edit as editSecurity } from '@/routes/security';
+    import { edit as editSyncSchedule } from '@/routes/sync-schedule';
     import type { NavItem } from '@/types';
 
     let {
@@ -17,7 +18,7 @@
         children?: Snippet;
     } = $props();
 
-    const sidebarNavItems: NavItem[] = [
+    const sidebarNavItems = $derived<NavItem[]>([
         {
             title: 'Profile',
             href: editProfile(),
@@ -30,7 +31,15 @@
             title: 'Appearance',
             href: editAppearance(),
         },
-    ];
+        ...(page.props.auth.can?.settings.viewAny
+            ? [
+                  {
+                      title: 'Sync schedule',
+                      href: editSyncSchedule(),
+                  },
+              ]
+            : []),
+    ]);
 
     const url = currentUrlState();
 </script>

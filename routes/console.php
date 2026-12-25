@@ -1,6 +1,6 @@
 <?php
 
-use App\Jobs\SyncOnuInventoryJob;
+use App\Services\Ops\OnuSyncSchedule;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -15,5 +15,5 @@ Schedule::call(function (): void {
     Cache::put('ops:scheduler:last_heartbeat', Date::now()->getTimestamp(), 300);
 })->name('ops-scheduler-heartbeat')->everyMinute();
 
-Schedule::job(new SyncOnuInventoryJob)->everyTenMinutes()->withoutOverlapping(15);
+OnuSyncSchedule::register();
 Schedule::command('telegram:sweep-stuck-messages')->everyMinute()->withoutOverlapping();
