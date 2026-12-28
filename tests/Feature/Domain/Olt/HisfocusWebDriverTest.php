@@ -400,3 +400,61 @@ test('HisfocusWebDriver throws ActionNotSupportedException for unsupported actio
     expect(fn () => $driver->execute($device, ActionKey::OnuReboot, ['onu_id' => '0/1/2:1']))
         ->toThrow(ActionNotSupportedException::class);
 });
+
+test('HisfocusWebDriver retries once on HTTP 401 when GoAhead-Webs session has expired', function () {
+    $device = Device::factory()->create([
+        'name' => 'OLT Cangkreng',
+        'host' => '10.20.30.3',
+        'transport' => DeviceTransport::Web,
+        'web_port' => 80,
+        'web_username' => 'admin',
+        'web_password' => 'secret123',
+    ]);
+
+    $onuHtml = <<<'HTML'
+<script>
+var onutable=new Array(
+'0/1:1','cust_retry','18:3D:5E:FB:29:C7','Up','3230','6301','5','5','30','0','1282','47.00','3.00','12.00','2.13','-24.09','2026-01-06 07:06:12','2026-01-06 07:05:47','1','333','1','0'
+);
+function createTable() {
+    var lineNum=(onutable.length)/22;
+}
+</script>
+HTML;
+
+    Http::fake([
+        'http://10.20.30.3/onuAllPonOnuList.asp' => Http::sequence()
+            ->push('<html>Error 401</html>', 401, ['WWW-Authenticate' => 'Basic realm="Epon-System"'])
+            ->push($onuHtml, 200),
+    ]);
+
+    $result = app(HisfocusWebDriver::class)->execute($device, ActionKey::OnuList);
+
+    expect($result->success)->toBeTrue()
+        ->and($result->data)->toHaveCount(1)
+        ->and($result->data[0]->name)->toBe('cust_retry');
+
+    Http::assertSentCount(2);
+});
+
+test('HisfocusWebDriver throws after retrying once when credentials are genuinely invalid', function () {
+    $device = Device::factory()->create([
+        'name' => 'OLT Cangkreng',
+        'host' => '10.20.30.3',
+        'transport' => DeviceTransport::Web,
+        'web_port' => 80,
+        'web_username' => 'admin',
+        'web_password' => 'wrong-pw',
+    ]);
+
+    Http::fake([
+        'http://10.20.30.3/onuAllPonOnuList.asp' => Http::sequence()
+            ->push('<html>Error 401</html>', 401)
+            ->push('<html>Error 401</html>', 401),
+    ]);
+
+    expect(fn () => app(HisfocusWebDriver::class)->execute($device, ActionKey::OnuList))
+        ->toThrow(RuntimeException::class, 'Web authentication failed (HTTP 401) on OLT Cangkreng.');
+
+    Http::assertSentCount(2);
+});

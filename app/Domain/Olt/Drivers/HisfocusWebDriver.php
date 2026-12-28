@@ -97,6 +97,12 @@ class HisfocusWebDriver implements OltDriver
             ->withBasicAuth($username, $password)
             ->get($url);
 
+        if ($response->status() === 401) {
+            $response = Http::timeout(10)
+                ->withBasicAuth($username, $password)
+                ->get($url);
+        }
+
         if (in_array($response->status(), [401, 403], true)) {
             throw new RuntimeException("Web authentication failed (HTTP {$response->status()}) on {$device->name}.");
         }
