@@ -85,6 +85,7 @@ export const id: Record<TranslationKey, string> = {
     'nav.devices': 'Perangkat',
     'nav.device_health': 'Kesehatan perangkat',
     'nav.onu_inventory': 'Inventaris ONU',
+    'nav.ai_assistant': 'Asisten AI',
     'nav.command_profiles': 'Profil perintah',
     'nav.telegram_users': 'Pengguna Telegram',
     'nav.audit_logs': 'Log audit',

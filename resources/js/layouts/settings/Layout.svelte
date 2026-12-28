@@ -7,6 +7,7 @@
     import { currentUrlState } from '@/lib/currentUrl.svelte';
     import { t } from '@/lib/i18n.svelte';
     import { toUrl } from '@/lib/utils';
+    import { edit as editAiSettings } from '@/routes/ai-settings';
     import { edit as editAlerts } from '@/routes/alerts';
     import { edit as editAppearance } from '@/routes/appearance';
     import { edit as editProfile } from '@/routes/profile';
@@ -42,6 +43,10 @@
                   {
                       title: 'Alerts',
                       href: editAlerts(),
+                  },
+                  {
+                      title: 'AI & MCP',
+                      href: editAiSettings(),
                   },
               ]
             : []),

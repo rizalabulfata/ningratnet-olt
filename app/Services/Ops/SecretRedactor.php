@@ -25,7 +25,7 @@ class SecretRedactor
 
         $text = preg_replace('/(Bearer\s+)[A-Za-z0-9._~+\/-]+=*/i', '$1[REDACTED]', $text) ?? $text;
         $text = preg_replace('/\bbot\d{6,}:[A-Za-z0-9_-]{20,}/', 'bot[REDACTED]', $text) ?? $text;
-        $text = preg_replace('/(Password\s*:\s*)\S+/i', '$1[REDACTED]', $text) ?? $text;
+        $text = preg_replace('/(Password\s*[=:]\s*)\S+/i', '$1[REDACTED]', $text) ?? $text;
 
         return $text;
     }

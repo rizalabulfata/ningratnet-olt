@@ -83,6 +83,7 @@ export const en = {
     'nav.devices': 'Devices',
     'nav.device_health': 'Device Health',
     'nav.onu_inventory': 'ONU Inventory',
+    'nav.ai_assistant': 'AI Assistant',
     'nav.command_profiles': 'Command Profiles',
     'nav.telegram_users': 'Telegram Users',
     'nav.audit_logs': 'Audit Logs',

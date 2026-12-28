@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\AiSettingController;
 use App\Http\Controllers\Settings\AlertSettingController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
@@ -47,6 +48,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('settings/alerts/test', [AlertSettingController::class, 'test'])
         ->middleware('can:settings.update')
         ->name('alerts.test');
+
+    Route::get('settings/ai', [AiSettingController::class, 'edit'])
+        ->middleware('can:settings.viewAny')
+        ->name('ai-settings.edit');
+
+    Route::put('settings/ai', [AiSettingController::class, 'update'])
+        ->middleware('can:settings.update')
+        ->name('ai-settings.update');
+
+    Route::post('settings/ai/test', [AiSettingController::class, 'test'])
+        ->middleware('can:settings.update')
+        ->name('ai-settings.test');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

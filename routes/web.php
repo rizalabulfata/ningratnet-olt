@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BotSettingController;
 use App\Http\Controllers\CommandProfileController;
@@ -232,6 +233,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('quick-search', QuickSearchController::class)
         ->middleware('can:devices.viewAny')
         ->name('quick-search');
+
+    Route::get('ai-assistant', [AiAssistantController::class, 'index'])
+        ->middleware('can:devices.viewAny')
+        ->name('ai-assistant.index');
+
+    Route::post('ai-assistant/stream', [AiAssistantController::class, 'stream'])
+        ->middleware('can:devices.viewAny')
+        ->name('ai-assistant.stream');
+
+    Route::post('ai-assistant/export', [AiAssistantController::class, 'export'])
+        ->middleware('can:devices.viewAny')
+        ->name('ai-assistant.export');
 });
 
 require __DIR__.'/settings.php';

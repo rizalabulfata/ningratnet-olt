@@ -10,6 +10,7 @@
     import ScrollText from '@lucide/svelte/icons/scroll-text';
     import Settings from '@lucide/svelte/icons/settings';
     import Shield from '@lucide/svelte/icons/shield';
+    import Sparkles from '@lucide/svelte/icons/sparkles';
     import Terminal from '@lucide/svelte/icons/terminal';
     import UserCog from '@lucide/svelte/icons/user-cog';
     import Users from '@lucide/svelte/icons/users';
@@ -32,6 +33,7 @@
     import { createMobileNavClickHandler } from '@/lib/sidebar-mobile';
     import { toUrl } from '@/lib/utils';
     import { dashboard } from '@/routes';
+    import { index as aiAssistantIndex } from '@/routes/ai-assistant';
     import { index as auditLogsIndex } from '@/routes/audit-logs';
     import { index as botSettingsIndex } from '@/routes/bot-settings';
     import { index as commandProfilesIndex } from '@/routes/command-profiles';
@@ -77,6 +79,11 @@
                 title: t('nav.onu_inventory'),
                 href: onuInventoryIndex(),
                 icon: Cpu,
+            });
+            items.push({
+                title: t('nav.ai_assistant'),
+                href: aiAssistantIndex(),
+                icon: Sparkles,
             });
         }
 
