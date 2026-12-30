@@ -68,3 +68,51 @@ test('TelnetClient throws TelnetConnectionException when connection fails or tim
     expect(fn () => $client->connect('127.0.0.1', (int) $port, 0.2))
         ->toThrow(TelnetConnectionException::class);
 });
+
+test('TelnetClient retries stream_select when interrupted by a POSIX signal (EINTR)', function () {
+    if (! function_exists('pcntl_fork') || ! function_exists('pcntl_signal') || ! function_exists('posix_kill')) {
+        $this->markTestSkipped('pcntl/posix extensions are required for EINTR test.');
+    }
+
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+    expect($server)->not->toBeFalse();
+
+    $name = stream_socket_get_name($server, false);
+    [, $port] = explode(':', $name);
+
+    $parentPid = getmypid();
+    pcntl_async_signals(true);
+    pcntl_signal(SIGUSR1, static function (): void {}, false);
+
+    try {
+        $pid = pcntl_fork();
+        expect($pid)->not->toBe(-1);
+
+        if ($pid === 0) {
+            $conn = stream_socket_accept($server, 5);
+            if (is_resource($conn)) {
+                usleep(80_000);
+                posix_kill($parentPid, SIGUSR1);
+                usleep(50_000);
+                fwrite($conn, "AFTER_EINTR\r\n");
+                usleep(50_000);
+                fclose($conn);
+            }
+            fclose($server);
+            exit(0);
+        }
+
+        fclose($server);
+
+        $client = new TelnetClient;
+        $client->connect('127.0.0.1', (int) $port, 2.0);
+        $output = $client->read(1.5);
+        $client->close();
+
+        pcntl_waitpid($pid, $status);
+
+        expect($output)->toBe("AFTER_EINTR\r\n");
+    } finally {
+        pcntl_signal(SIGUSR1, SIG_DFL);
+    }
+});

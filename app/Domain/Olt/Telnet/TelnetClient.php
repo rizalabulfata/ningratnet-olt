@@ -152,17 +152,49 @@ class TelnetClient
             throw new TelnetConnectionException('Cannot read from a closed Telnet socket.');
         }
 
-        $read = [$this->socket];
-        $write = null;
-        $except = null;
+        $deadline = microtime(true) + max(0.0, $timeoutSeconds);
+        $ready = 0;
 
-        $seconds = (int) floor($timeoutSeconds);
-        $microseconds = (int) (($timeoutSeconds - $seconds) * 1_000_000);
+        while (true) {
+            $read = [$this->socket];
+            $write = null;
+            $except = null;
 
-        $ready = stream_select($read, $write, $except, $seconds, $microseconds);
+            $remaining = max(0.0, $deadline - microtime(true));
+            $seconds = (int) floor($remaining);
+            $microseconds = (int) (($remaining - $seconds) * 1_000_000);
 
-        if ($ready === false) {
-            throw new TelnetConnectionException('Telnet stream_select failed.');
+            $selectError = '';
+            set_error_handler(static function (int $severity, string $message) use (&$selectError): bool {
+                $selectError = $message;
+
+                return true;
+            });
+
+            try {
+                $ready = stream_select($read, $write, $except, $seconds, $microseconds);
+            } finally {
+                restore_error_handler();
+            }
+
+            if ($ready !== false) {
+                break;
+            }
+
+            $isInterrupted = stripos($selectError, 'Interrupted system call') !== false
+                || str_contains($selectError, '[4]');
+
+            if ($isInterrupted) {
+                if (microtime(true) >= $deadline) {
+                    return '';
+                }
+
+                continue;
+            }
+
+            $detail = $selectError !== '' ? ": {$selectError}" : '.';
+
+            throw new TelnetConnectionException("Telnet stream_select failed{$detail}");
         }
 
         if ($ready === 0) {
